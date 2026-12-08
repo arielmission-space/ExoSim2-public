@@ -339,6 +339,24 @@ producing the cube; this speeds up the later `ExoSim` steps. The default
 :class:`~exosim.tasks.instrument.loadPsfPaos.LoadPsfPaos` task has no time
 dependence, so the PSF cube is repeated along the temporal axis.
 
+Other PSF file layouts
+""""""""""""""""""""""
+
+The PAOS loader keeps the reading of the file apart from the resampling. Three
+methods read the file: ``_psf_keys`` lists its wavelength entries,
+``load_wl_sampled`` gives the wavelength of an entry (in metres) and
+``_read_image`` returns its intensity image with the sample pitch of the two
+array axes (axis 0 is the spatial direction of the channel, axis 1 the spectral
+one). To read PSFs written in another layout, write a custom task (see
+:ref:`Custom Tasks`) that subclasses
+:class:`~exosim.tasks.instrument.load_psf_paos.LoadPsfPaos` and replaces only
+these three methods. ``_read_image`` receives the channel parameters, so the task
+can take its own options from the ``psf`` section, for example which PSF of an
+ensemble to use. The resampling, the wavelength interpolation and the PRF
+population then work as for a PAOS file. The image must hold the energy of each
+sample cell: its sum is the fraction of the energy that the loader puts in the
+focal plane.
+
 Wavelengths outside the PAOS range
 """"""""""""""""""""""""""""""""""
 

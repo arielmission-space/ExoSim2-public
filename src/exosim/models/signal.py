@@ -410,18 +410,59 @@ class Signal(log.Logger):
         else:
             # if the rebin is called on a signal with time dependence,
             # the data grid will be rebinned
-            self.data = binning.rebin(
+            self.data = self._fill_time_edges(
                 new_time_,
-                self.time,
-                self.data,
-                axis=0,
-                fill_value=fill_value,
-                **kwargs,
+                binning.rebin(
+                    new_time_,
+                    self.time,
+                    self.data,
+                    axis=0,
+                    fill_value=fill_value,
+                    **kwargs,
+                ),
+                fill_value,
             )
 
         idx = np.where(np.isnan(self.data))
         self.data[idx] = 0.0
         self.time = new_time_
+
+    def _fill_time_edges(
+        self, new_time: np.ndarray, data: np.ndarray, fill_value
+    ) -> np.ndarray:
+        """
+        Apply ``fill_value`` to the time bins that the data do not cover.
+
+        When :func:`~exosim.utils.binning.rebin` bins, it ignores
+        ``fill_value``: a bin beyond the data is NaN, and a bin the data
+        cover only in part holds the mean of that part, which is not the
+        value at the bin centre. Each bin that reaches beyond the data
+        range is therefore replaced by the linear interpolation at its
+        centre, with ``fill_value`` outside the range (``"extrapolate"``
+        extrapolates linearly). Bins inside the range are not changed.
+        """
+        time = np.asarray(self.time, dtype=float)
+        lo, hi = np.nanmin(time), np.nanmax(time)
+        new_time = np.atleast_1d(np.asarray(new_time, dtype=float))
+        if new_time.size > 1:
+            edges = binning.bin_edges(new_time)
+            edge = (edges[:-1] < lo) | (edges[1:] > hi)
+        else:
+            edge = (new_time < lo) | (new_time > hi)
+        if not edge.any():
+            return data
+        data = np.array(data, dtype=float, copy=True)
+        data[edge] = binning._interpolating(
+            new_time[edge], time, self.data, 0, fill_value=fill_value, logger=self
+        )
+        outside = int(np.count_nonzero((new_time < lo) | (new_time > hi)))
+        if outside:
+            self.warning(
+                f"data cover {lo:g}-{hi:g} hr but {new_time.min():g}-"
+                f"{new_time.max():g} hr was requested: {outside} time steps "
+                f"outside the data filled with fill_value={fill_value!r}"
+            )
+        return data
 
     # TODO if cached just rename or move. Do not write it again!
     def write(self, output: Output | None = None, name: str | None = None) -> None:

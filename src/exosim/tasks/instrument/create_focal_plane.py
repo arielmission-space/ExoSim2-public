@@ -1,5 +1,3 @@
-import gc
-
 import exosim.models.signal as signal
 import exosim.tasks.instrument as instrument
 from exosim.tasks.task import Task
@@ -63,4 +61,3 @@ class CreateFocalPlane(Task):
         self.set_output(focal_plane)
 
         del focal_plane
-        gc.collect()

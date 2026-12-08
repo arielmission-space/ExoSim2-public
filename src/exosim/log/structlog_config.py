@@ -15,6 +15,7 @@ Key Features:
 import functools
 import logging
 import os
+import re
 import sys
 import time
 from collections.abc import Callable
@@ -56,6 +57,50 @@ def set_log_colors(enabled: bool) -> None:
     """
     global _log_colors
     _log_colors = bool(enabled)
+
+
+# Log files that receive the structlog messages, as well as the console.
+_log_files: list[TextIO] = []
+
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _copy_to_log_files(logger: Any, method_name: str, rendered: Any) -> Any:
+    """Last structlog processor: copy the rendered line to the log files.
+
+    structlog writes its rendered lines straight to the console stream, not
+    through the standard ``logging`` handlers, so a ``logging.FileHandler`` on
+    the root logger never sees them. This processor runs after the renderer,
+    writes the line to every file in ``_log_files`` without the ANSI colour
+    codes, and passes it on unchanged to the console. The console logger keeps
+    writing to ``sys.stdout``, so objects that hold a logger can still be
+    pickled (structlog only pickles loggers that write to stdout or stderr).
+    Files are flushed at each line, so worker processes forked later do not
+    inherit unwritten lines and write them twice. A file that raises
+    ``OSError`` on write is dropped from the list; the console line is still
+    returned.
+    """
+    if _log_files and isinstance(rendered, str):
+        plain = _ANSI_ESCAPE.sub("", rendered) + "\n"
+        for f in list(_log_files):  # a copy: files may be dropped
+            if f.closed:
+                continue
+            try:
+                f.write(plain)
+                f.flush()
+            except OSError:
+                # A log file that cannot be written (full disk, closed
+                # descriptor) must not stop the simulation: stop using it.
+                _log_files.remove(f)
+    return rendered
+
+
+def close_log_files() -> None:
+    """Stop copying structlog messages to the log files and close them."""
+    while _log_files:
+        f = _log_files.pop()
+        if not f.closed:
+            f.close()
 
 
 def set_log_stream(stream: TextIO | None) -> None:
@@ -155,6 +200,9 @@ def configure_structlog(
         processors.extend(
             [structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer()]
         )
+
+    # Copy each rendered line to the log files (see _copy_to_log_files).
+    processors.append(_copy_to_log_files)
 
     # Configure structlog - disable caching to allow level changes
     structlog.configure(
@@ -273,12 +321,45 @@ def _filter_by_logger_prefix(
 
 
 def _configure_file_logging(log_file: str | Path, json_logs: bool, level: int) -> None:
-    """Configure file-based logging."""
+    """Send the log to a file as well as to the console.
+
+    Two routes write to the file. The structlog messages (every ExoSim and
+    ArielRad logger) are copied there by :func:`_copy_to_log_files`, without colour
+    codes; messages of other libraries that use the standard ``logging``
+    module reach it through a ``logging.FileHandler`` on the root logger. The
+    file is opened in append mode and created with its parent directories if
+    missing. Opening the same path twice copies each line once.
+
+    Parameters
+    ----------
+    log_file : str or Path
+        Path of the log file.
+    json_logs : bool
+        Format of the standard-library records: the bare message if True,
+        ``time - name - level - message`` otherwise.
+    level : int
+        Level of the standard-library handler.
+    """
     log_path = Path(log_file)
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
+    resolved = str(log_path.resolve())
+    if not any(
+        getattr(f, "name", None) == resolved and not f.closed for f in _log_files
+    ):
+        _log_files.append(open(resolved, "a", encoding="utf-8"))  # noqa: SIM115
+
+    # The standard-library handler is attached again if missing:
+    # configure_structlog removes every root handler before calling this.
+    root_logger = logging.getLogger()
+    if any(
+        isinstance(h, logging.FileHandler) and h.baseFilename == resolved
+        for h in root_logger.handlers
+    ):
+        return
+
     # Create file handler
-    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler = logging.FileHandler(resolved, encoding="utf-8")
     file_handler.setLevel(level)
 
     # Configure formatter based on format preference

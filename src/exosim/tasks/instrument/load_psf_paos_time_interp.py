@@ -1,6 +1,4 @@
-import gc
 import os
-import re
 from copy import deepcopy
 
 import astropy.units as u
@@ -59,7 +57,6 @@ class LoadPsfPaosTimeInterp(load_psf_paos.LoadPsfPaos):
         ################################
         # clean memory
         del psfs
-        gc.collect()
 
         # crop image stack (the energy cropped away is not put back)
         return self.crop_image_stack(psf_out, time_iteration=True)
@@ -91,8 +88,7 @@ class LoadPsfPaosTimeInterp(load_psf_paos.LoadPsfPaos):
         for file in filename:
             with h5py.File(os.path.expanduser(file), "r") as data:
                 # find the sampled wl
-                temp = re.compile(r"\d+(?:\.\d*)")
-                wl_sampled_h5 = [ele for ele in data if temp.match(ele)]
+                wl_sampled_h5 = self._psf_keys(data)
 
                 psf_cube = [
                     self.load_imac(wl, data, parameters, oversampling, delta_pix)

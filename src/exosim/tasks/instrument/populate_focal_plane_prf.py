@@ -66,7 +66,7 @@ class PopulateFocalPlanePrf(Task):
     - ``prf_cache``: the tables depend only on the PSF configuration of the
       channel (not on the source, the target or the time), hence they are kept
       in a process-level cache (see :func:`~exosim.utils.prf.cached_tables`,
-      the last 4 channels) and built once when several targets or time steps
+      the last 16 channels, at most 1 GiB) and built once when several targets or time steps
       are populated with the same channel. ``False`` disables it (default
       ``True``). Every worker process has its own cache.
 

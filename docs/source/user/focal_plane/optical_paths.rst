@@ -240,7 +240,7 @@ You can also load an optical element from an HDF5 file, with
         <optical_path>
             <opticalElement> mirror
                 <type>surface</type>
-                <task_model>LoadOpticalElement</task_model>
+                <task_model>LoadOpticalElementHDF5</task_model>
                 <temperature unit='K'>60</temperature>
                 <hdf5_file>__ConfigPath__/optics.hdf5</hdf5_file>
                 <group_key>mirrors</group_key>
@@ -250,6 +250,29 @@ You can also load an optical element from an HDF5 file, with
             </opticalElement>
         </optical_path>
     </channel>
+
+Each curve is read from ``hdf5_file``, in the group ``group_key``, with its
+wavelengths in ``wavelength_key``. One curve can come from somewhere else: put
+the curve name in front of any of these three keys and the new value is used
+for that curve only. Here the reflectivity of ``M1`` is read from its own group
+and its emissivity from the group of ``M2``, in the same file:
+
+.. code-block:: xml
+
+    <opticalElement> M1
+        <type>surface</type>
+        <task_model>LoadOpticalElementHDF5</task_model>
+        <temperature unit='K'>60</temperature>
+        <hdf5_file>__ConfigPath__/optics.hdf5</hdf5_file>
+        <group_key>ta/m1</group_key>
+        <wavelength_key>wavelength</wavelength_key>
+        <efficiency_key>reflectivity.eol</efficiency_key>
+        <emissivity_key>emissivity</emissivity_key>
+        <emissivity_group_key>ta/m2</emissivity_group_key>
+    </opticalElement>
+
+``emissivity_hdf5_file`` and ``emissivity_wavelength_key`` would take it from
+another file. The same works for ``efficiency`` and ``radiance``.
 
 Parsing the path
 ----------------

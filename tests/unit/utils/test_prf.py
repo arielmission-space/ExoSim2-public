@@ -338,7 +338,8 @@ def empty_cache():
     prf_utils.clear_prf_cache()
 
 
-def test_cache_is_lru_and_bounded(empty_cache):
+def test_cache_is_lru_and_bounded(empty_cache, monkeypatch):
+    monkeypatch.setattr(prf_utils, "PRF_CACHE_ENTRIES", 4)
     built = []
 
     def get(key):
@@ -357,6 +358,20 @@ def test_cache_is_lru_and_bounded(empty_cache):
     get("b")
     assert built == list("abcdeb")
     assert prf_utils.prf_cache_info()["hits"] == 4
+
+
+def test_cache_holds_every_channel_of_a_payload(empty_cache):
+    """Ariel's six channels are populated in the same order for every target.
+    With the default size the tables are built once per channel; with fewer
+    entries than channels the LRU would rebuild every one of them."""
+    channels = ["VISPhot", "FGS1", "FGS2", "NIRSpec", "AIRS-CH0", "AIRS-CH1"]
+    built = []
+    for _target in range(3):
+        for ch in channels:
+            prf_utils.cached_tables(ch, lambda ch=ch: built.append(ch) or _tables())
+    assert built == channels
+    info = prf_utils.prf_cache_info()
+    assert (info["misses"], info["hits"]) == (6, 12)
 
 
 def test_cache_is_bounded_in_bytes(empty_cache, monkeypatch):
@@ -413,3 +428,68 @@ def _worker_info():
     prf_utils.cached_tables("b", _tables)
     info = prf_utils.prf_cache_info()
     return {"entries": info["entries"], "hits": info["hits"]}
+
+
+def _deposit_reference(plane, tables, node0, w0, qy, qx, flux, osf, ps, cy, cx):
+    """The PRF deposit as a direct 4 x 4 bicubic sum per sub-pixel and sample
+    (the algorithm of ExoSim 2.3.0), in plain Python."""
+    _, n_rows, n_cols = plane.shape
+    ty, tx = tables.shape[1:]
+    half = osf // 2
+
+    def keys(f):
+        return np.array(
+            [
+                -0.5 * f**3 + f**2 - 0.5 * f,
+                1.5 * f**3 - 2.5 * f**2 + 1.0,
+                -1.5 * f**3 + 2.0 * f**2 + 0.5 * f,
+                0.5 * f**3 - 0.5 * f**2,
+            ]
+        )
+
+    for a in range(n_rows):
+        for e in range(len(qy)):
+            uy = cy + ((a - half) / osf - qy[e]) * ps
+            if uy < 1.0 or uy >= ty - 2.0:
+                continue
+            iy = int(np.floor(uy))
+            wy = keys(uy - iy)
+            for b in range(n_cols):
+                ux = cx + ((b - half) / osf - qx[e]) * ps
+                ix = int(np.floor(ux))
+                if ix < 1 or ix > tx - 3:
+                    continue
+                wx = keys(ux - ix)
+                patch0 = tables[node0[e], iy - 1 : iy + 3, ix - 1 : ix + 3]
+                val = w0[e] * (wy @ patch0 @ wx)
+                if w0[e] < 1.0:
+                    patch1 = tables[node0[e] + 1, iy - 1 : iy + 3, ix - 1 : ix + 3]
+                    val += (1.0 - w0[e]) * (wy @ patch1 @ wx)
+                plane[:, a, b] += flux[:, e] * val
+    return plane
+
+
+def test_deposit_equals_the_direct_bicubic_sum():
+    """The deposit interpolates along y once per row and node and along x with
+    weights computed once per sample; it must equal the direct 4 x 4 sum up to
+    rounding, also when the samples are on different rows, between two nodes
+    or on one, partly outside the plane, and with several time steps."""
+    rng = np.random.default_rng(3)
+    tables = rng.random((3, 40, 40))
+    n_e = 30
+    qy = rng.uniform(-1.0, 7.0, n_e)  # some sources partly off the plane
+    qx = rng.uniform(-1.0, 9.0, n_e)
+    node0 = rng.integers(0, 2, n_e)
+    w0 = np.where(rng.random(n_e) < 0.4, 1.0, rng.random(n_e))
+    flux = rng.random((2, n_e))
+    osf, ps, cy, cx = 3, 4.0, 19.5, 19.5
+
+    expected = _deposit_reference(
+        np.zeros((2, 18, 24)), tables, node0, w0, qy, qx, flux, osf, ps, cy, cx
+    )
+    plane = np.zeros((2, 18, 24))
+    prf_utils._deposit(
+        plane, tables, node0.astype(np.int64), w0, qy, qx, flux, osf, ps, cy, cx
+    )
+    assert np.count_nonzero(expected) > 100
+    np.testing.assert_allclose(plane, expected, rtol=1e-12, atol=1e-14)

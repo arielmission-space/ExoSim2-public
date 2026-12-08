@@ -144,14 +144,35 @@ def rebin(
         return _interpolating(x, xp, fp, axis, fill_value=fill_value, logger=logger)
 
 
+def bin_edges(x):
+    """
+    Edges of the bins centred on the points ``x``.
+
+    Inner edges are the midpoints between neighbouring points. The outer
+    edges sit half a spacing beyond the end points, so the first and last
+    bins are as wide as their neighbours and centred on their points.
+
+    Parameters
+    ----------
+    x: :class:`~numpy.ndarray`
+        bin centres, sorted, at least two points
+
+    Returns
+    -------
+    :class:`~numpy.ndarray`
+        ``x.size + 1`` bin edges
+    """
+    x = np.asarray(x, dtype=float)
+    mid = 0.5 * (x[1:] + x[:-1])
+    x0 = x[0] - (mid[0] - x[0])
+    x1 = x[-1] + (x[-1] - mid[-1])
+    return np.concatenate(([x0], mid, [x1]))
+
+
 def _bin_with_statistics(x, xp, fp, axis, statistic="mean", logger=None):
     logger.debug("binning")
 
-    bin_x = 0.5 * (x[1:] + x[:-1])
-    x0 = x[0] - (bin_x[0] - x[0]) / 2.0
-    x1 = x[-1] + (x[-1] - bin_x[-1]) / 2.0
-    bin_x = np.insert(bin_x, [0], x0)
-    bin_x = np.append(bin_x, x1)
+    bin_x = bin_edges(x)
 
     return np.apply_along_axis(
         lambda a: binned_statistic(xp, a, bins=bin_x, statistic=statistic)[0],

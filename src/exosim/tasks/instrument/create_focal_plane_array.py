@@ -1,5 +1,3 @@
-import gc
-
 import astropy.units as u
 import numpy as np
 
@@ -126,7 +124,6 @@ class CreateFocalPlaneArray(Task):
         self.set_output(focal_plane_array)
 
         del focal_plane_array
-        gc.collect()
 
     def _wav_osr(self, wl_solution, key, parameters, pix_osr):
         if np.all(np.asarray(wl_solution[key]) == 0):

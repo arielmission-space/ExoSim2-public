@@ -12,6 +12,90 @@ Unreleased changes live as fragments in ``changelog.d/`` and are merged here by
 
 .. scriv-insert-here
 
+.. _changelog-2.4.0:
+
+[2.4.0_] - Curve sources and PSF reader hooks
+=============================================
+
+Added
+-----
+
+- ``LoadOpticalElementHDF5`` can read each curve of an element from its own
+  source. ``<curve>_hdf5_file``, ``<curve>_group_key`` and
+  ``<curve>_wavelength_key``, where ``<curve>`` is ``efficiency``,
+  ``emissivity`` or ``radiance``, replace ``hdf5_file``, ``group_key`` and
+  ``wavelength_key`` for that curve only. For example a mirror can take its
+  reflectivity from its own group of the MPDB file and its emissivity from the
+  group of another mirror (``emissivity_group_key``) or from another file.
+  Configurations without these keys are read as before.
+
+Changed
+-------
+
+- The process-level cache of PRF tables keeps up to 16 channels instead of 4,
+  still within 1 GiB. A payload's channels are populated in the same order for
+  every target, so with fewer entries than channels the least-recently-used
+  cache evicted each table just before it was needed again and never hit: with
+  Ariel's six channels every target rebuilt every table. On an ArielRad3 target
+  list this takes the evaluation of 8 targets from 178 s to 120 s.
+- ``CreateFocalPlane``, ``CreateFocalPlaneArray``, ``LoadPsfPaos`` and
+  ``LoadPsfPaosTimeInterp`` no longer call ``gc.collect()`` after deleting
+  their arrays. The arrays are freed as soon as they are deleted, since they
+  are not in reference cycles, so the calls only cost time (about 0.1 s each,
+  some seconds per target in a target list).
+- The PRF deposit (``exosim.utils.prf._deposit``) is about 5.7 times faster.
+  The 4 x 4 bicubic interpolation is now two passes of 4: the tables are
+  interpolated along y once per row and wavelength node, and kept while the
+  samples share the same y position and node, as every sample of a spectrum on
+  a fixed row does; the x weights are computed once per sample instead of once
+  per row. The result equals the direct sum up to the rounding of the
+  reordered additions (at most 5e-16 of the plane's scale on Ariel's channels).
+  On an ArielRad3 target this takes the deposit from 44.7 s to 7.9 s on one
+  core. The x weights of a spectrometer take some tens of MB while the deposit
+  runs.
+
+- ``LoadPsfPaos`` reads its file through three methods, ``_psf_keys``,
+  ``load_wl_sampled`` and ``_read_image``, kept apart from the resampling. A
+  custom task that subclasses it and replaces these three reads PSFs written in
+  another layout and keeps the flux-conserving resampling, the wavelength
+  interpolation and the PRF population. ``_read_image`` receives the channel
+  parameters, so such a task can take its options from the ``psf`` section.
+  PAOS files are read as before.
+
+Fixed
+-----
+
+- ``Signal.temporal_rebin`` now applies its ``fill_value`` (``"extrapolate"``
+  by default) when it bins. Before, time steps beyond the data were set to 0,
+  whatever ``fill_value`` was, so a time-dependent quantity rebinned onto a
+  longer observation dropped to zero outside the times it was given for. The
+  bins that reach beyond the data range now take the linear interpolation at
+  their centre, with ``fill_value`` outside the range, and a warning gives the
+  data range and the requested range.
+- ``exosim.utils.binning.rebin`` placed the outer edges of the first and last
+  bins half a spacing too close to their points, so those bins were half as
+  wide as the others and their mean was shifted towards the inside of the grid.
+  The end bins are now as wide as their neighbours and centred on their points
+  (new helper ``exosim.utils.binning.bin_edges``). This changes, slightly, the
+  first and last value of every binned rebin, spectral ones included.
+
+- The log file given to ``configure_logging(log_file=...)`` or
+  ``add_log_file`` now receives the log messages. structlog writes them
+  straight to the console stream, so the ``logging.FileHandler`` added to the
+  root logger never saw them and the file stayed empty (as with
+  ``arielrad3 -l arielrad.log``). A last structlog processor now copies each
+  rendered line to the open log files, without colour codes. The console
+  logger still writes to stdout, so loggers can still be pickled and sent to
+  worker processes. Records of other libraries reach the file through the
+  standard handler, as before. ``add_log_file(reset=True)`` closes the files
+  opened before.
+  Configuring the same file again keeps one copy of each line and attaches
+  the standard handler again. A log file that cannot be written (for example
+  a full disk) is dropped instead of stopping the run.
+
+- The HDF5 example in the optical path guide used ``task_model``
+  ``LoadOpticalElement`` instead of ``LoadOpticalElementHDF5``.
+
 .. _changelog-2.3.0:
 
 [2.3.0_] - MCP server and PRF population
@@ -775,6 +859,8 @@ Cleaned repository
 .. _2.2.5: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.2.5
 
 .. _2.3.0: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.3.0
+
+.. _2.4.0: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.0
 
 .. _keepachangelog: https://keepachangelog.com/en/1.0.0/
 .. _semver: https://semver.org/spec/v2.0.0.html

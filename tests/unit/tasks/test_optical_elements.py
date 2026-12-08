@@ -401,6 +401,81 @@ class TestLoadOpticalElementHDF5:
             )
 
 
+def _mirror_files(tmp_path):
+    """Two HDF5 files laid out like the MPDB, for the per-curve source tests.
+
+    In ``mpdb.h5`` group ``a`` has only a reflectivity (0.9), as ``ta/m1``
+    does, and group ``b`` has a reflectivity (0.5) and an emissivity (0.03),
+    as ``ta/m2`` does, each curve in a folder with its own wavelength grid.
+    ``other.h5`` has an emissivity of 0.2 in group ``c`` under the
+    wavelength name ``lambda``.
+    """
+    wl = np.linspace(1, 10, 10)
+    mpdb, other = tmp_path / "mpdb.h5", tmp_path / "other.h5"
+    with h5py.File(str(mpdb), "w") as f:
+        for group, curves in {
+            "a": {"reflectivity": 0.9},
+            "b": {"reflectivity": 0.5, "emissivity": 0.03},
+        }.items():
+            for curve, value in curves.items():
+                folder = f.create_group(f"{group}/{curve}")
+                folder.create_dataset("wavelength", data=wl)
+                folder.create_dataset(curve, data=np.full(10, value))
+    with h5py.File(str(other), "w") as f:
+        f.create_dataset("c/lambda", data=wl)
+        f.create_dataset("c/emissivity", data=np.full(10, 0.2))
+    params = {
+        "hdf5_file": str(mpdb),
+        "group_key": "a",
+        "wavelength_key": "wavelength",
+        "efficiency_key": "reflectivity",
+        "emissivity_key": "emissivity",
+        "temperature": 60 * u.K,
+    }
+    return params, wl * u.um, np.array([0.0]) * u.s, other
+
+
+class TestLoadOpticalElementHDF5CurveSources:
+    """Each curve of an HDF5 element can come from its own group or file."""
+
+    def test_without_overrides_every_curve_reads_the_shared_group(self, tmp_path):
+        params, wl, tt, _ = _mirror_files(tmp_path)
+        with pytest.raises(KeyError, match="'emissivity' not found in group 'a'"):
+            LoadOpticalElementHDF5().model(params, wl, tt)
+
+    def test_emissivity_from_another_group(self, tmp_path):
+        params, wl, tt, _ = _mirror_files(tmp_path)
+        params["emissivity_group_key"] = "b"
+        radiance, efficiency = LoadOpticalElementHDF5().model(params, wl, tt)
+        # the reflectivity still comes from group a, the emissivity from b
+        np.testing.assert_allclose(efficiency.data[0, 0], 0.9)
+        bb = BlackBody(60 * u.K)(wl).to(
+            u.W / u.m**2 / u.sr / u.um, u.spectral_density(wl)
+        )
+        np.testing.assert_allclose(radiance.data[0, 0], 0.03 * bb.value, rtol=1e-10)
+
+    def test_emissivity_from_another_file_and_wavelength_key(self, tmp_path):
+        params, wl, tt, other = _mirror_files(tmp_path)
+        params.update(
+            emissivity_hdf5_file=str(other),
+            emissivity_group_key="c",
+            emissivity_wavelength_key="lambda",
+        )
+        radiance, efficiency = LoadOpticalElementHDF5().model(params, wl, tt)
+        np.testing.assert_allclose(efficiency.data[0, 0], 0.9)
+        bb = BlackBody(60 * u.K)(wl).to(
+            u.W / u.m**2 / u.sr / u.um, u.spectral_density(wl)
+        )
+        np.testing.assert_allclose(radiance.data[0, 0], 0.2 * bb.value, rtol=1e-10)
+
+    def test_efficiency_override_leaves_emissivity_on_the_shared_group(self, tmp_path):
+        params, wl, tt, _ = _mirror_files(tmp_path)
+        params.update(group_key="b", efficiency_group_key="a")
+        radiance, efficiency = LoadOpticalElementHDF5().model(params, wl, tt)
+        np.testing.assert_allclose(efficiency.data[0, 0], 0.9)
+        assert radiance.data[0, 0, 0] > 0  # emissivity 0.03 from group b
+
+
 class TestOpticalSystemIntegration:
     """Test suite for optical system integration and robustness."""
 

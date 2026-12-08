@@ -38,7 +38,11 @@ POPULATIONS = ("sampled", "prf")
 DEFAULT_PRF_SAMPLING = 10
 DEFAULT_PRF_NODES = 24
 RESPONSE_SUBSAMPLES = 63
-PRF_CACHE_ENTRIES = 4
+# One entry per channel: a payload's channels are populated in the same order
+# for every target, so with fewer entries than channels a least-recently-used
+# cache evicts each table just before it is needed again and never hits (Ariel
+# has 6 channels). The memory is bounded by PRF_CACHE_MAX_BYTES anyway.
+PRF_CACHE_ENTRIES = 16
 PRF_CACHE_MAX_BYTES = 1 << 30
 
 
@@ -510,53 +514,129 @@ def _keys_weights(f, w):
 
 
 @njit(cache=True, parallel=True)
+def _x_weights(qx, osf, ps, cx, tx, n_cols):
+    """
+    Columns, table indices and cubic weights along x of every source sample.
+
+    They depend on the sample and the column only, not on the row, so
+    :func:`_deposit` computes them once instead of once per row. Sample ``e``
+    covers the columns ``blo[e]`` to ``blo[e] + start[e + 1] - start[e] - 1``;
+    entry ``p`` of ``ix`` and ``wx`` (``start[e] <= p < start[e + 1]``) holds
+    the table column and the four Keys weights of one of them, with
+    ``ix = -1`` where the table does not reach. For a spectrometer with some
+    thousand samples they take some tens of MB.
+    """
+    n_e = qx.shape[0]
+    half = osf // 2
+    blo = np.empty(n_e, np.int64)
+    count = np.empty(n_e, np.int64)
+    for e in range(n_e):
+        lo = int(np.ceil(half + (qx[e] + (1.0 - cx) / ps) * osf))
+        hi = int(np.ceil(half + (qx[e] + ((tx - 2.0) - cx) / ps) * osf)) - 1
+        if lo < 0:
+            lo = 0
+        if hi > n_cols - 1:
+            hi = n_cols - 1
+        blo[e] = lo
+        count[e] = hi - lo + 1 if hi >= lo else 0
+    start = np.empty(n_e + 1, np.int64)
+    start[0] = 0
+    for e in range(n_e):
+        start[e + 1] = start[e] + count[e]
+    ix = np.empty(start[n_e], np.int64)
+    wx = np.empty((start[n_e], 4))
+    for e in prange(n_e):
+        for k in range(count[e]):
+            b = blo[e] + k
+            ux = cx + ((b - half) / osf - qx[e]) * ps
+            i = int(np.floor(ux))
+            p = start[e] + k
+            if i < 1 or i > tx - 3:
+                ix[p] = -1
+                continue
+            ix[p] = i
+            _keys_weights(ux - i, wx[p])
+    return blo, start, ix, wx
+
+
+@njit(cache=True, parallel=True)
 def _deposit(plane, tables, node0, w0, qy, qx, flux, osf, ps, cy, cx):
+    """
+    Bicubic (Keys) interpolation of the PRF tables at every sub-pixel of the
+    plane for every source sample, weighted by its flux.
+
+    The 4 x 4 interpolation is done as two passes of 4: the tables are first
+    interpolated along y, once per row and wavelength node, and kept while
+    the samples share the same y position and node (a spectrum on a fixed row
+    shares them all, so this is computed a few tens of times per row); every
+    sub-pixel then needs a 4-point interpolation along x of that row, with x
+    weights computed once per sample (:func:`_x_weights`). Equal to the full
+    4 x 4 sum up to the rounding of the reordered additions (about 1e-16 of
+    the plane's scale).
+    """
     n_t, n_rows, n_cols = plane.shape
     n_e = qy.shape[0]
     ty = tables.shape[1]
     tx = tables.shape[2]
     half = osf // 2
+    blo, start, ixs, wxs = _x_weights(qx, osf, ps, cx, tx, n_cols)
     for a in prange(n_rows):
         wy = np.empty(4)
-        wx = np.empty(4)
+        r0 = np.empty(tx)  # tables[node] interpolated along y at this row
+        r1 = np.empty(tx)  # the same for node + 1
+        key_iy = -1
+        key_fy = -1.0
+        key_n0 = -1
+        has_r1 = False
         ya = (a - half) / osf
         for e in range(n_e):
             uy = cy + (ya - qy[e]) * ps
             if uy < 1.0 or uy >= ty - 2.0:
                 continue
             iy = int(np.floor(uy))
-            _keys_weights(uy - iy, wy)
-            blo = int(np.ceil(half + (qx[e] + (1.0 - cx) / ps) * osf))
-            bhi = int(np.ceil(half + (qx[e] + ((tx - 2.0) - cx) / ps) * osf)) - 1
-            if blo < 0:
-                blo = 0
-            if bhi > n_cols - 1:
-                bhi = n_cols - 1
+            fy = uy - iy
             n0 = node0[e]
             ww0 = w0[e]
-            for b in range(blo, bhi + 1):
-                ux = cx + ((b - half) / osf - qx[e]) * ps
-                ix = int(np.floor(ux))
-                if ix < 1 or ix > tx - 3:
-                    continue
-                _keys_weights(ux - ix, wx)
-                v0 = 0.0
-                for i in range(4):
-                    r = 0.0
-                    for j in range(4):
-                        r += wx[j] * tables[n0, iy + i - 1, ix + j - 1]
-                    v0 += wy[i] * r
-                val = ww0 * v0
-                if ww0 < 1.0:
-                    v1 = 0.0
+            if iy != key_iy or fy != key_fy or n0 != key_n0:
+                _keys_weights(fy, wy)
+                for x in range(tx):
+                    s = 0.0
                     for i in range(4):
-                        r = 0.0
-                        for j in range(4):
-                            r += wx[j] * tables[n0 + 1, iy + i - 1, ix + j - 1]
-                        v1 += wy[i] * r
-                    val += (1.0 - ww0) * v1
-                for t in range(n_t):
-                    plane[t, a, b] += flux[t, e] * val
+                        s += wy[i] * tables[n0, iy + i - 1, x]
+                    r0[x] = s
+                key_iy = iy
+                key_fy = fy
+                key_n0 = n0
+                has_r1 = False
+            if ww0 < 1.0 and not has_r1:
+                for x in range(tx):
+                    s = 0.0
+                    for i in range(4):
+                        s += wy[i] * tables[n0 + 1, iy + i - 1, x]
+                    r1[x] = s
+                has_r1 = True
+            b = blo[e]
+            for p in range(start[e], start[e + 1]):
+                ix = ixs[p]
+                if ix >= 0:
+                    v0 = (
+                        wxs[p, 0] * r0[ix - 1]
+                        + wxs[p, 1] * r0[ix]
+                        + wxs[p, 2] * r0[ix + 1]
+                        + wxs[p, 3] * r0[ix + 2]
+                    )
+                    val = ww0 * v0
+                    if ww0 < 1.0:
+                        v1 = (
+                            wxs[p, 0] * r1[ix - 1]
+                            + wxs[p, 1] * r1[ix]
+                            + wxs[p, 2] * r1[ix + 1]
+                            + wxs[p, 3] * r1[ix + 2]
+                        )
+                        val += (1.0 - ww0) * v1
+                    for t in range(n_t):
+                        plane[t, a, b] += flux[t, e] * val
+                b += 1
 
 
 def deposit_prf(plane, prf, node0, w0, qy, qx, flux, osf):

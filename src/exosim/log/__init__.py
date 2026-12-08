@@ -147,6 +147,9 @@ def add_log_file(
             if isinstance(handler, logging.FileHandler):
                 root_logger.removeHandler(handler)
                 handler.close()
+        from .structlog_config import close_log_files
+
+        close_log_files()
 
     # Add new file handler using the internal function
     from .structlog_config import _configure_file_logging

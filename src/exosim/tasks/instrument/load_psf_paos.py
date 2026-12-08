@@ -1,4 +1,3 @@
-import gc
 import logging
 import os
 import re
@@ -33,6 +32,32 @@ class LoadPsfPaos(load_psf.LoadPsf):
     unphysical PSFs. This is exact for the diffraction pattern and keeps the aberrations of the edge wavelength.
     Then, the PSF cube is repeated on the temporal axis, because no temporal variation is considered in this Task.
 
+    The reading of the file is kept apart from the resampling, in three methods: :meth:`_psf_keys` lists the
+    wavelength entries of the file, :meth:`load_wl_sampled` gives the wavelength of one entry and
+    :meth:`_read_image` its intensity image with the sample pitch of each array axis. A loader for another file
+    layout (for example an ensemble of PSFs of which one is chosen) subclasses this task and replaces only these
+    three, keeping the flux-conserving resampling, the wavelength interpolation and the PRF tabulation.
+
+    Examples
+    --------
+    A loader for a layout with one group per wavelength in nm::
+
+        class MyLayout(LoadPsfPaos):
+            def _psf_keys(self, data):
+                return [k for k in data if k.isdigit()]
+
+            @staticmethod
+            def load_wl_sampled(wl, data):
+                return float(wl) * 1e-9  # m
+
+            def _read_image(self, wl, data, parameters):
+                d = data[wl]["image"]
+                return (
+                    d[()],
+                    d.attrs["pitch0"] * u.um,
+                    d.attrs["pitch1"] * u.um,
+                )
+
     Returns
     -------
     :class:`~numpy.ndarray`
@@ -50,8 +75,7 @@ class LoadPsfPaos(load_psf.LoadPsf):
         delta_pix = parameters["detector"].get("delta_pix", 1) / oversampling
         with h5py.File(os.path.expanduser(filename), "r") as data:
             # find the sampled wl
-            temp = re.compile(r"\d+(?:\.\d*)")
-            wl_sampled_h5 = [ele for ele in data if temp.match(ele)]
+            wl_sampled_h5 = self._psf_keys(data)
 
             # load psf interpolated into the window
             psf_cube = [
@@ -73,16 +97,70 @@ class LoadPsfPaos(load_psf.LoadPsf):
         psf_out = self.wl_interpolate(psf_cube, wavelength, wl_sampled.to(u.um))
 
         del psf_cube
-        gc.collect()
 
         # repeat over time
         psf_cube_out = psf_out[np.newaxis, ...]
         del psf_out
-        gc.collect()
 
         if timeDependence:
             psf_cube_out = np.repeat(psf_cube_out, time.size, axis=0)
         return psf_cube_out
+
+    def _psf_keys(self, data):
+        """
+        Names of the wavelength entries of an opened PSF file.
+
+        In a PAOS file they are the groups named after the wavelength in micron
+        (``"0.7"``, ``"1.95"``); other entries, such as ``info``, are skipped.
+        Replace this method to read another layout.
+
+        Parameters
+        ----------
+        data: :class:`h5py.File`
+            opened PSF file
+
+        Returns
+        -------
+        list of str
+            the keys, in the order of the file
+        """
+        temp = re.compile(r"\d+(?:\.\d*)")
+        return [ele for ele in data if temp.match(ele)]
+
+    def _read_image(self, wl, data, parameters):
+        """
+        Intensity image of one wavelength entry and the pitch of its array axes.
+
+        In a PAOS file the image is the squared amplitude of the last surface of
+        the group (sorted by name). Its volume is the fraction of the energy
+        reaching the focal plane, so the transmission loss of the optical path is
+        included. Axis 0 of the array is sampled with the file ``dy`` and axis 1
+        with ``dx``. Replace this method to read another layout: the resampling
+        expects an image whose samples are the energy in their cell.
+
+        Parameters
+        ----------
+        wl: str
+            wavelength entry, one of :meth:`_psf_keys`
+        data: :class:`h5py.File`
+            opened PSF file
+        parameters: dict
+            channel parameters (the PAOS layout does not use them; another layout
+            may read its options from ``parameters["psf"]``)
+
+        Returns
+        -------
+        :class:`numpy.ndarray`
+            intensity image
+        :class:`~astropy.units.Quantity`
+            pitch of array axis 0 (the spatial direction of the channel)
+        :class:`~astropy.units.Quantity`
+            pitch of array axis 1 (the spectral direction of the channel)
+        """
+        data_wl_surfaces = sorted(data[wl].keys())
+        data_cube = data[wl][data_wl_surfaces[-1]]
+        ima = data_cube["amplitude"][()] * data_cube["amplitude"][()]
+        return ima, data_cube["dy"][()] * u.m, data_cube["dx"][()] * u.m
 
     @staticmethod
     def load_wl_sampled(wl, data):
@@ -139,15 +217,8 @@ class LoadPsfPaos(load_psf.LoadPsf):
             PSF scaled to physical size
         """
 
-        data_wl_surfaces = list(data[wl].keys())
-        data_wl_surfaces.sort()
-        data_cube = data[wl][data_wl_surfaces[-1]]
-
-        # load data
-        dx = data_cube["dy"][()] * u.m
-        dy = data_cube["dx"][()] * u.m
-        ima = data_cube["amplitude"][()] * data_cube["amplitude"][()]
-        # ima = ima.T
+        # load data: image and pitch of its two array axes
+        ima, dx, dy = self._read_image(wl, data, parameters)
 
         # scale the psf image
         paos_x, paos_y = (
@@ -228,8 +299,7 @@ class LoadPsfPaos(load_psf.LoadPsf):
         """
         delta_fine = (parameters["detector"]["delta_pix"] / sampling).to(u.um)
         with h5py.File(os.path.expanduser(filename), "r") as data:
-            temp = re.compile(r"\d+(?:\.\d*)")
-            keys = [ele for ele in data if temp.match(ele)]
+            keys = self._psf_keys(data)
             wls = np.array([self.load_wl_sampled(k, data) for k in keys]) * u.m
             cube = [
                 self._fine_imac(k, data, parameters, sampling, delta_fine) for k in keys
@@ -240,11 +310,7 @@ class LoadPsfPaos(load_psf.LoadPsf):
 
     def _fine_imac(self, wl, data, parameters, sampling, delta_fine):
         """Fine-grid PSF of one PAOS wavelength, see :meth:`load_fine_psf`."""
-        data_wl_surfaces = sorted(data[wl].keys())
-        data_cube = data[wl][data_wl_surfaces[-1]]
-        dx = data_cube["dy"][()] * u.m
-        dy = data_cube["dx"][()] * u.m
-        ima = data_cube["amplitude"][()] * data_cube["amplitude"][()]
+        ima, dx, dy = self._read_image(wl, data, parameters)
 
         paos_x = (np.arange(0, ima.shape[0]) * dx.to(u.um)).value
         paos_y = (np.arange(0, ima.shape[1]) * dy.to(u.um)).value
