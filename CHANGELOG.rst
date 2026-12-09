@@ -12,6 +12,22 @@ Unreleased changes live as fragments in ``changelog.d/`` and are merged here by
 
 .. scriv-insert-here
 
+.. _changelog-2.4.1:
+
+[2.4.1_] - Dimensionless MULTIACCUM shot gain
+=============================================
+
+Fixed
+-----
+
+- ``Multiaccum`` returns a dimensionless shot-noise gain. It multiplied the
+  photon variance by the exposure time :math:`(n-1)t_g` as well, so with
+  ``tg`` in seconds the gain had units of time and its value depended on
+  ``tg``: correlated double sampling gave a shot gain of ``tg`` instead of 1.
+  The gain is now divided by :math:`(n-1)t_g`, as in ExoRad (CDS: read 2,
+  shot 1). Results of configurations with a ``<multiaccum>`` section change;
+  those without it do not.
+
 .. _changelog-2.4.0:
 
 [2.4.0_] - Curve sources and PSF reader hooks
@@ -861,6 +877,8 @@ Cleaned repository
 .. _2.3.0: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.3.0
 
 .. _2.4.0: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.0
+
+.. _2.4.1: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.1
 
 .. _keepachangelog: https://keepachangelog.com/en/1.0.0/
 .. _semver: https://semver.org/spec/v2.0.0.html

@@ -39,15 +39,22 @@ groups, :math:`\sigma_{read}` is the read noise and :math:`S` is the incoming
 photon flux.
 
 In short, different fitting patterns scale the read noise and the photon noise by
-different amounts. `ExoSim` captures this with two gain factors, one for each:
+different amounts. `ExoSim` captures this with two gain factors, one for each.
+The radiometric model multiplies variances of rates, not of counts, so the photon
+term is divided by the exposure time :math:`(n-1)t_g` and both gains are pure
+numbers:
 
 .. math::
-
     gain_{read} = \frac{12(n-1)}{mn(n+1)}
 
 .. math::
+    gain_{phot} = \frac{6 (n^2+1)}{5n(n+1)} + \frac{m^2-1}{mn(n+1)}\frac{t_f}{t_g}
 
-    gain_{phot} = \frac{6 (n^2+1)}{5n(n+1)}(n-1)t_g  + \frac{2(m^2-1)(n-1)}{mn(n+1)}t_f
+Correlated double sampling (:math:`n=2`, :math:`m=1`) gives
+:math:`gain_{read} = 2` and :math:`gain_{phot} = 1`; fewer than two groups are
+read as CDS. The frame term uses the coefficient :math:`m^2-1` of the code,
+while the equation above has :math:`2(m^2-1)`: the two have not been checked
+against Robberto 2009 yet. For single-frame groups (:math:`m=1`) the term is zero.
 
 The factors are estimated by
 :class:`~exosim.tasks.radiometric.multiaccum.Multiaccum`. To enable the option,

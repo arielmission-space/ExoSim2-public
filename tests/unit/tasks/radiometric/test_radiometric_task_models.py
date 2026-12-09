@@ -37,10 +37,11 @@ class TestMultiaccum:
     @staticmethod
     def _expected(n, m, tf, tg):
         read = 12.0 * (n - 1.0) / (m * (n**2 + n))
-        shot = (
-            6.0 / 5.0 * (n**2 + 1.0) / (n**2 + n) * (n - 1.0) * tg
-            + (m**2 - 1.0) * (n - 1.0) / (m * (n**2 + n)) * tf
-        )
+        # shot-noise variance of the slope over its Poisson value, per unit of
+        # the ramp time (n - 1) tg, so it is dimensionless and 1 for CDS
+        shot = 6.0 / 5.0 * (n**2 + 1.0) / (n**2 + n) + (m**2 - 1.0) / (
+            m * (n**2 + n)
+        ) * (tf / tg)
         return read, shot
 
     def test_matches_closed_form(self):
@@ -49,6 +50,8 @@ class TestMultiaccum:
         assert read == pytest.approx(exp_read)
         assert shot == pytest.approx(exp_shot)
         assert read == pytest.approx(0.9)
+        # by hand: 6/5 * 17/20 + 3/(2*20) * 1/10 = 1.02 + 0.0075
+        assert shot == pytest.approx(1.0275)
 
     def test_n_below_two_is_forced_to_cds(self):
         base = {"m": 2, "tf": 1.0, "tg": 10.0}
