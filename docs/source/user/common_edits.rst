@@ -4,28 +4,29 @@
 Common configuration edits
 ===========================
 
-An ExoSim configuration is an XML (or YAML) file built from **sections**
-(``wl_grid``, ``time_grid``, ``pointing``, ``jitter``, ``sky``, ``payload`` …),
-with ``<config>`` tags pulling in shared includes and a ``unit`` attribute on
-every physical value. The bundled ``examples/main_example.xml`` is a complete,
-working starting point; the edits below are the ones people make most often.
+An ExoSim configuration is an XML (or YAML) file made of **sections**
+(``wl_grid``, ``time_grid``, ``pointing``, ``jitter``, ``sky``, ``payload`` …).
+The ``<config>`` tags pull in shared includes, and every physical value carries a
+``unit`` attribute. The bundled ``examples/main_example.xml`` is a complete,
+working starting point, and the edits below are the ones people make most often.
 
-Each recipe gives the **section path** to change and shows two ways to apply it:
-by hand in the XML, or by asking an AI assistant through the
-:doc:`MCP server <mcp>` (``config_requirements`` to see the sections and keys,
-``draft_config`` to apply a set of changes and validate the result).
+Each recipe gives the **section path** to change and two ways to apply it: by
+hand in the XML, or by asking an AI assistant through the
+:doc:`MCP server <mcp>`. In the second case, ``config_requirements`` shows the
+sections and keys, and ``draft_config`` applies a set of changes and validates the
+result.
 
 .. tip::
-   After any edit, load the file once to check it:
+   After any edit, load the file once to check it.
    ``exosim focalplane -c my_config.xml -o /tmp/out.h5`` fails fast on a broken
-   configuration, and the MCP ``validate_config`` tool reports the parsed
+   configuration, while the MCP ``validate_config`` tool reports the parsed
    sections and any error without running anything.
 
 Change the wavelength range
 ===========================
 
-Section ``wl_grid`` — ``wl_min``, ``wl_max`` (and ``logbin_resolution`` for the
-sampling).
+The section is ``wl_grid``, with ``wl_min`` and ``wl_max`` (and
+``logbin_resolution`` for the sampling).
 
 .. code-block:: xml
 
@@ -41,8 +42,8 @@ and wl_grid.wl_max = 7.8 micron"*.
 Change the telescope collecting area
 ====================================
 
-Section ``payload.Telescope`` — ``Atel`` (effective collecting area). The
-per-channel optics live under ``payload.Telescope.optical_path``.
+The section is ``payload.Telescope``, and ``Atel`` is the effective collecting
+area. The per-channel optics live under ``payload.Telescope.optical_path``.
 
 .. code-block:: xml
 
@@ -55,9 +56,9 @@ per-channel optics live under ``payload.Telescope.optical_path``.
 Change the observation duration and timing
 ==========================================
 
-Section ``time_grid`` — ``start_time``, ``end_time`` set the simulated window;
-``low_frequencies_resolution`` sets how often the low-frequency state (pointing,
-jitter envelope) is recomputed.
+The section is ``time_grid``. ``start_time`` and ``end_time`` set the simulated
+window, and ``low_frequencies_resolution`` sets how often the low-frequency state
+(pointing, jitter envelope) is recomputed.
 
 .. code-block:: xml
 
@@ -70,9 +71,9 @@ jitter envelope) is recomputed.
 Adjust a detector
 =================
 
-Section ``payload.channel.<name>.detector`` — ``spatial_pix`` /
-``spectral_pix`` (array size), ``delta_pix`` (pixel pitch), ``plate_scale``.
-Name the channel because a payload usually has more than one:
+The section is ``payload.channel.<name>.detector``, with ``spatial_pix`` /
+``spectral_pix`` (array size), ``delta_pix`` (pixel pitch) and ``plate_scale``.
+Name the channel, because a payload usually has more than one:
 
 .. code-block:: xml
 
@@ -88,9 +89,9 @@ Name the channel because a payload usually has more than one:
 Change the target star
 ======================
 
-Section ``sky.source.<name>`` — ``T`` (temperature), ``R`` (radius), ``M``
-(mass), ``D`` (distance), ``z`` (metallicity), ``ra`` / ``dec``. The source is
-identified by its name, so pass it as the path segment:
+The section is ``sky.source.<name>``, with ``T`` (temperature), ``R`` (radius),
+``M`` (mass), ``D`` (distance), ``z`` (metallicity) and ``ra`` / ``dec``. The
+source is identified by its name, so pass it as the path segment:
 
 .. code-block:: xml
 
@@ -104,8 +105,8 @@ identified by its name, so pass it as the path segment:
 Switch the retrieval backend for grounded answers
 =================================================
 
-Not a configuration edit, but relevant when driving ExoSim from an assistant:
-installing ``exosim[mcp-embeddings]`` and setting
+This is not a configuration edit, but it is relevant when driving ExoSim from an
+assistant. Installing ``exosim[mcp-embeddings]`` and setting
 ``EXOSIM_MCP_RETRIEVAL=hybrid`` adds semantic matching to the knowledge base, so
 paraphrased questions ("shot noise" for "photon noise") still find the right
 page. See the *How grounding works* section of the :doc:`MCP guide <mcp>`.

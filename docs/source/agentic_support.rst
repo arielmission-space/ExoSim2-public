@@ -4,17 +4,18 @@
 Agentic support
 ================
 
-ExoSim 2 includes repository-local guidance for AI coding assistants and other
-large language model (LLM) tools. This support is designed to help users and
-maintainers get grounded answers about the codebase, choose the right pipeline
-entry point, and set simulation parameters from repository evidence.
+ExoSim 2 includes guidance, stored in the repository, for AI coding assistants and
+other large language model (LLM) tools. Its purpose is to help users and
+maintainers get answers about the codebase that come from the repository itself,
+choose the right pipeline entry point and set the simulation parameters from what
+the repository shows.
 
-The static guidance is plain text stored in the repository. It adds no runtime
+The static guidance is plain text in the repository, so it adds no runtime
 dependency and is not tied to a single AI provider. The :doc:`MCP server
-<user/mcp>` is the runtime counterpart: it lets an AI client query this same
-material through tools, validate configurations and run pipelines. See its
-:ref:`per-client setup <mcp-per-client-setup>` to connect Claude Desktop, Claude
-Code, VS Code, Cursor or opencode.
+<user/mcp>` is its runtime counterpart. Through its tools, an AI client can query
+this same material, validate configurations and run pipelines. To connect Claude
+Desktop, Claude Code, VS Code, Cursor or opencode, see its :ref:`per-client setup
+<mcp-per-client-setup>`.
 
 The shared guide
 ================
@@ -23,8 +24,8 @@ The shared guide
     The canonical shared guide (the `agents.md <https://agents.md>`__ standard).
     It defines the first-response protocol, project facts, common commands,
     quality expectations, and links to the detailed guides. Any repository-aware
-    agent can read it; point tools that do not pick it up automatically at this
-    file.
+    agent can read it, and tools that do not pick it up automatically should be
+    pointed at this file.
 
 What the support includes
 =========================
@@ -36,7 +37,7 @@ The detailed guides live in ``docs/ai-agents/``:
     examples, documentation paths, and validation commands.
 
 ``docs/ai-agents/parameter-setup-guide.md``
-    A parameter-focused guide that explains XML/YAML loading, ``__ConfigPath__``,
+    A guide focused on parameters. It explains XML/YAML loading, ``__ConfigPath__``,
     ``<config>`` includes, Astropy units, data files, runtime settings, and the
     recommended workflow for answering configuration questions.
 
@@ -55,8 +56,8 @@ base and the published documentation.
 How this helps users
 ====================
 
-These files help an LLM answer ExoSim questions with local evidence instead of
-guesswork. In particular, they instruct agents to:
+These files let an LLM answer ExoSim questions from local evidence instead of
+guessing. In particular, they tell agents to:
 
 * inspect ``examples/`` and ``docs/source/user/`` before suggesting parameter
   edits;
@@ -79,5 +80,5 @@ Keep the agent guidance synchronised with code and documentation changes:
   or validation commands change;
 * update ``docs/ai-agents/agent-playbooks.md`` when repeated support workflows
   appear;
-* run ``nox -s check-agent-docs`` (also a CI job) so a moved file is caught
+* run ``nox -s check-agent-docs`` (also a CI job), so that a moved file is caught
   before the guidance goes stale.

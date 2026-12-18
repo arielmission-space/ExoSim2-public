@@ -12,6 +12,48 @@ Unreleased changes live as fragments in ``changelog.d/`` and are merged here by
 
 .. scriv-insert-here
 
+.. _changelog-2.4.2:
+
+[2.4.2_] - Smallest apertures
+=============================
+
+Changed
+-------
+
+- The user and developer documentation, the README and the test notes were
+  rewritten in a plainer voice, closer to the original 2.0 documentation. The
+  pages added since 2.3 (the PRF population, the comparison of the two
+  populations, the PSF loaders and the MCP server) follow the same style.
+  Code, configuration examples and equations are unchanged.
+
+Fixed
+-----
+
+- ``find_rectangular_aperture`` and ``find_elliptical_aperture``, and with them
+  the ``rectangular`` and ``elliptical`` modes of ``EstimateApertures``, return
+  the smallest aperture that holds the encircled energy, as documented. They
+  minimised only the distance from the energy asked for, which a long and thin
+  aperture satisfies as well as a compact one, so the result depended on where
+  the optimiser stopped and could be larger than the array. A tiny change of the
+  focal plane could change the size, and the dark current and the read noise
+  with it.
+- ``find_rectangular_aperture`` returns its sizes as ``(h, w)``, as documented
+  and as its callers read them. It returned ``(w, h)``, so ``EstimateApertures``
+  and the crop of the time-dependent PAOS PSF swapped the spectral and the
+  spatial side.
+- ``find_bin_aperture`` compares with the energy of the whole column also when
+  the array is taller than it is wide, and is solved with a root search. Each
+  bin now aims at the ``EnE`` of the configuration: it used the energy reached
+  in the bin before.
+- The energy inside a rectangle is computed with exact pixel overlaps whatever
+  the version of photutils. The ``exact`` method of photutils 2.3 is an
+  approximation for rectangles, and moved the area by up to 0.4%.
+- These functions raise a ``ValueError`` when the encircled energy is not
+  between 0 and 1 or the image is empty.
+
+  Aperture tables written with ``auto_mode`` ``rectangular`` or ``elliptical``
+  should be regenerated.
+
 .. _changelog-2.4.1:
 
 [2.4.1_] - Dimensionless MULTIACCUM shot gain
@@ -879,6 +921,8 @@ Cleaned repository
 .. _2.4.0: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.0
 
 .. _2.4.1: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.1
+
+.. _2.4.2: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.2
 
 .. _keepachangelog: https://keepachangelog.com/en/1.0.0/
 .. _semver: https://semver.org/spec/v2.0.0.html

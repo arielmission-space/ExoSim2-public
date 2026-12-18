@@ -4,9 +4,9 @@
 Installation & updates
 ======================
 
-These notes walk you through installing `ExoSim` inside a Python virtual
-environment. You need Python and `pip` already installed; ask your system
-administrator if you have to add them.
+These notes explain how to install `ExoSim` inside a Python virtual
+environment. Python and `pip` must already be installed on your system. If they
+are not, ask your system administrator to add them.
 
 .. note::
     ExoSim 2 requires Python 3.12 or newer.
@@ -18,8 +18,8 @@ You can create the virtual environment either with Anaconda or with a standard
 Python installation.
 
 .. tip::
-    The Anaconda solution is cross-platform: the instructions below work on
-    Windows, macOS, and Linux.
+    The Anaconda solution works on any platform, so the instructions below are
+    valid on Windows, macOS and Linux.
 
 .. tab-set::
 
@@ -40,8 +40,8 @@ Python installation.
 
             conda create --name ExoSimVE python=3.12
 
-        The installer asks whether you want to install some standard packages:
-        accept them.
+        The installer will ask whether you want to install some standard
+        packages, and you should accept them.
 
         You can then activate or deactivate the virtual environment with:
 
@@ -60,8 +60,8 @@ Python installation.
                         :class: dark-light
 
 
-        With a standard Python installation you can still work in a virtual
-        environment, but you need Python `virtualenv` installed. On Linux:
+        With a standard Python installation we can still work in a virtual
+        environment, as long as Python `virtualenv` is installed. On Linux:
 
         .. code-block:: console
 
@@ -123,9 +123,10 @@ Install ExoSim
 
             cd /your_path/ExoSim2.0
 
-        ExoSim uses **uv** for dependency management and package installation.
-        If you do not have uv yet, install it by following the `official uv
-        documentation <https://docs.astral.sh/uv/getting-started/installation/>`_.
+        ExoSim uses **uv** to manage the dependencies and to install the
+        package. If you do not have uv yet, you can install it following the
+        `official uv documentation
+        <https://docs.astral.sh/uv/getting-started/installation/>`_.
 
         Once uv is available, install ExoSim with its development dependencies::
 
@@ -152,15 +153,15 @@ ExoSim declares a few optional dependency groups. Install the ones you need with
 ``pip install "exosim[<name>]"`` or, from a checkout, ``uv sync --extra <name>``:
 
 ``mcp``
-    The :doc:`MCP server <user/mcp>` (``exosim-mcp``) that lets AI assistants
-    query ExoSim's documentation and run its pipelines. Self-contained: the
-    wheel ships the knowledge base, examples and reference configurations.
-    Uses the ``mcp`` SDK 2.x.
+    The :doc:`MCP server <user/mcp>` (``exosim-mcp``), which lets AI assistants
+    query ExoSim's documentation and run its pipelines. It is self-contained,
+    because the wheel already contains the knowledge base, the examples and the
+    reference configurations. It uses the ``mcp`` SDK 2.x.
 
 ``mcp-embeddings``
-    Adds a semantic retrieval backend to the MCP server (sentence-transformers,
-    which pulls in PyTorch). It does not include ``mcp``: install both with
-    ``pip install "exosim[mcp,mcp-embeddings]"``.
+    It adds a semantic retrieval backend to the MCP server (sentence-transformers,
+    which pulls in PyTorch). Note that it does not include ``mcp``, so to install
+    both use ``pip install "exosim[mcp,mcp-embeddings]"``.
 
 ``dev`` / ``docs``
     Development tooling (linting, tests, ``nox``) and the documentation build.
@@ -215,8 +216,8 @@ Modify ExoSim
 -------------
 
 You can edit ExoSim's source code as you like. An editable install (``uv sync``,
-or ``pip install -e .``) makes your changes take effect immediately, with no
-reinstall needed.
+or ``pip install -e .``) makes your changes effective immediately, without
+reinstalling.
 
 To develop new `ExoSim` features and contribute them back to the project, see
 :ref:`guidelines`.

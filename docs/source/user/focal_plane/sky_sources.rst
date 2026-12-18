@@ -68,11 +68,11 @@ For a `planck` source, ExoSim needs some extra parameters:
 
 The Planck star SED is created by
 :class:`~exosim.tasks.sed.createPlanckStar.CreatePlanckStar`. The star emission
-is modelled with :class:`astropy.modeling.physical_models.BlackBody`; the
+is modelled with :class:`astropy.modeling.physical_models.BlackBody`. The
 resulting SED is converted into :math:`W/m^2/sr/\mu m` and scaled by the solid
 angle :math:`\pi \left( \frac{R}{D} \right)^2`.
 
-For example:
+Let's see an example:
 
 .. code-block:: python
 
@@ -99,8 +99,8 @@ For example:
 Phoenix star
 ^^^^^^^^^^^^
 
-For a `phoenix` source, `ExoSim` uses the Phoenix spectral irradiances. You can
-either point to a specific Phoenix file with the `filename` keyword:
+For a `phoenix` source, `ExoSim` uses the Phoenix spectral irradiances. The user
+can either point to a specific Phoenix file with the `filename` keyword:
 
 .. code-block:: xml
 
@@ -180,8 +180,8 @@ Use the ``model_name`` parameter to select a different backend or SVO grid.
         python -c "from exosim.tasks.sed.download_sed import get_svo_models; print('\n'.join(get_svo_models()))"
 
     The ``DownloadSed`` task will attempt an SVO lookup for any ``model_name``
-    that is not ``phoenix-aces``; if the requested model is not present on
-    SVO a ``ValueError`` is raised explaining how to list available models.
+    that is not ``phoenix-aces``. If the requested model is not present on
+    SVO, a ``ValueError`` is raised explaining how to list available models.
 
 
 .. _custom:
@@ -236,7 +236,7 @@ Load star parameters from online databases
 `ExoSim` can load star parameters from an online database. At the moment only
 exodb_ is supported.
 
-Instead of the stellar parameters, point to the online database:
+Instead of writing the stellar parameters, we point to the online database:
 
 .. code-block:: xml
 
@@ -275,7 +275,7 @@ it, write the following in your `.xml` file:
     </source>
 
 The `source_task` keyword tells the code which
-:class:`~exosim.tasks.task.Task` to use; here it is the default task. If you
+:class:`~exosim.tasks.task.Task` to use, and here it is the default one. If you
 write your own version, put the path to your script in this keyword. The default
 :class:`~exosim.tasks.sed.createCustomSource.CreateCustomSource` task simply
 creates a Planck star from the input parameters.

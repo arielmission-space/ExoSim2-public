@@ -23,9 +23,9 @@ Documentation
 -------------
 
 Every function and class should have a docstring in the numpydoc_ style. These
-pages are written in reStructuredText_ and built with Sphinx_; if you want to
-contribute to them, read the Sphinx_ documentation first. The sources live in the
-``docs`` directory.
+pages are written in reStructuredText_ and built with Sphinx_, so if you want to
+contribute to them, please read the Sphinx_ documentation first. The sources are
+in the ``docs`` directory.
 
 Two `nox <https://nox.thea.codes/en/stable/>`__ sessions help with the docs:
 
@@ -47,9 +47,9 @@ reload at http://localhost:8000/, so you see your changes as you write.
 Testing
 -------
 
-Unit testing matters for a code as large as `ExoSim 2`. The tests use pytest_. If
-you add functionality, add a test for it under the ``tests`` directory. Run the
-whole suite with:
+A code as large as `ExoSim 2` needs unit tests. The tests use pytest_. If you add
+a new functionality, please add a test for it in the ``tests`` directory. We can
+run the whole suite with:
 
 .. code-block:: console
 
@@ -70,7 +70,7 @@ Logging is important while coding, so `ExoSim` provides a
     class MyClass(log.Logger):
         ...
 
-The new class then has these methods from
+The new class then inherits these methods from
 :class:`~exosim.log.logger.Logger`:
 
 .. code-block:: python
@@ -81,8 +81,8 @@ The new class then has these methods from
     self.error()
     self.critical()
 
-The arguments are strings. The output is printed during the run, and also written
-to the log file if that option is enabled; enable it with
+The arguments are strings. The output is printed during the run, and it is also
+written to the log file if that option is enabled, which we do with
 :func:`exosim.log.add_log_file`.
 
 .. note::
@@ -137,11 +137,11 @@ See also :ref:`ver`.
 Automatic version numbers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The version number is **not** stored in the repository: it is derived from the
-git history by `setuptools-scm <https://setuptools-scm.readthedocs.io/>`__.
-Every commit on ``develop`` gets a unique ``X.Y.(Z+1).devN`` version
-automatically (no bot commits, no ``-devN`` tags), and a release tag ``vX.Y.Z``
-produces the clean ``X.Y.Z``.
+The version number is **not** stored in the repository. It is derived from the
+git history by `setuptools-scm <https://setuptools-scm.readthedocs.io/>`__, so
+every commit on ``develop`` gets a unique ``X.Y.(Z+1).devN`` version
+automatically, without bot commits and without ``-devN`` tags. A release tag
+``vX.Y.Z`` produces the clean ``X.Y.Z``.
 
 Cutting a release is a single command:
 
@@ -149,13 +149,13 @@ Cutting a release is a single command:
 
     nox -s release
 
-It asks whether the bump is ``major``, ``minor`` or ``patch``, collects the
-``changelog.d/`` fragments into the changelog, updates the metadata files, and
+The command asks whether the bump is ``major``, ``minor`` or ``patch``, collects
+the ``changelog.d/`` fragments into the changelog, updates the metadata files and
 pushes the ``vX.Y.Z`` tag. The tag then triggers the pipeline that builds the
 package, publishes it to PyPI and creates the GitHub Release.
 
-The full procedure, the branch model, how to write changelog entries and the
-one-time PyPI setup, is documented in :ref:`releasing`.
+The full procedure, the branch model, how to write the changelog entries and the
+one-time PyPI setup are described in :ref:`releasing`.
 
 Source control
 --------------
@@ -246,7 +246,7 @@ Pull request
 The same result can be obtained through the GitHub web interface. When the
 feature is ready, go to the branches_ tab, open a pull_ request for your branch,
 select ``develop`` as the destination and confirm. GitHub runs the `ExoSim 2`
-test suite and checks that the branches are compatible; if everything passes, the
+test suite and checks that the branches are compatible. If everything passes, the
 merge can be confirmed. You can then delete the feature branch from the branches_
 page.
 

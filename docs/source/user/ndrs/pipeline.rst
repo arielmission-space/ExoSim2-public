@@ -5,7 +5,7 @@ NDRs automatic recipe
 =====================
 
 All the steps needed to produce the NDRs are collected in a ready-made pipeline,
-under :py:mod:`~exosim.recipes`:
+which we find in :py:mod:`~exosim.recipes`:
 
 .. code-block:: python
 
@@ -20,14 +20,15 @@ under :py:mod:`~exosim.recipes`:
 
     exosim-ndrs -c your_config_file.xml -i input_file.h5 -o output_file.h5
 
-Add ``-P`` to also run :class:`~exosim.plots.ndrsPlotter.NDRsPlotter` (documented
-in :ref:`ndrs plotter`):
+If we add ``-P``, the command also runs
+:class:`~exosim.plots.ndrsPlotter.NDRsPlotter` (documented in
+:ref:`ndrs plotter`):
 
 .. code-block:: console
 
     exosim-ndrs -c your_config_file.xml -i input_file.h5 -o output_file.h5 -P
 
-You can also set the chunk size (see :ref:`Instantaneous readout`):
+The user can also set the chunk size (see :ref:`Instantaneous readout`):
 
 .. code-block:: console
 

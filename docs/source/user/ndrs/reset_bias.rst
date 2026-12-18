@@ -4,8 +4,8 @@
 KTC noise
 =========
 
-When the detector is reset, the offset signal in each pixel can differ from
-frame to frame. This is the kTC noise. Include it in the simulation with:
+When the detector is reset, the offset signal in each pixel can differ from frame
+to frame. This is the kTC noise, and we include it in the simulation with:
 
 .. code-block:: xml
 
@@ -15,7 +15,7 @@ frame to frame. This is the kTC noise. Include it in the simulation with:
         </detector>
     </channel>
 
-or disable it by setting `ktc_offset` to `False`.
+and we disable it by setting `ktc_offset` to `False`.
 
 By default, the reset bias is added by
 :class:`~exosim.tasks.detector.addKTC.AddKTC`, which adds a random number of
@@ -38,4 +38,4 @@ mean and standard deviation:
     S_{meas} = S_{meas} + \mathcal{N}(\mu = 0, \sigma = \sigma_{KTC})
 
 .. note::
-    You can develop custom versions of this task (see :ref:`Custom Tasks`).
+    The user can develop custom versions of this task (see :ref:`Custom Tasks`).

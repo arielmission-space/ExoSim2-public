@@ -5,9 +5,9 @@ Preparing the pointing jitter
 Instrument pointing jitter
 ==========================
 
-First, simulate the instrument pointing jitter. As explained in
+We start by simulating the instrument pointing jitter. As explained in
 :ref:`sub-exposures creation`, the jitter is sampled on the mid-frequency time
-scale, so the first step is to define that time grid:
+scale, so the first thing to do is to define that time grid:
 
 .. code-block:: xml
 
@@ -19,10 +19,10 @@ scale, so the first step is to define that time grid:
         </time_grid>
     </root>
 
-This simulates 10 hours of observation, with low-frequency variations sampled
-every minute and mid-frequency effects sampled every 0.01 seconds.
+This simulates 10 hours of observation, where the low-frequency variations are
+sampled every minute and the mid-frequency effects every 0.01 seconds.
 
-Then, still in the main configuration file, describe the jitter under the
+Then, still in the main configuration file, we describe the jitter under the
 `jitter` keyword:
 
 .. code-block:: xml
@@ -34,11 +34,11 @@ Then, still in the main configuration file, describe the jitter under the
     </root>
 
 The first key to set is `jitter_task`, which selects the jitter
-:class:`~exosim.tasks.task.Task` (see :ref:`Custom Tasks` on customising tasks).
+:class:`~exosim.tasks.task.Task` (see :ref:`Custom Tasks` to customise tasks).
 The default is
-:class:`~exosim.tasks.subexposures.estimatePointingJitter.EstimatePointingJitter`,
-which builds a random jitter in the spectral and spatial directions, in
-:math:`deg`, from the input standard deviations:
+:class:`~exosim.tasks.subexposures.estimatePointingJitter.EstimatePointingJitter`.
+It builds a random jitter in the spectral and spatial directions, in :math:`deg`,
+from the input standard deviations:
 
 .. code-block:: xml
 
@@ -63,8 +63,8 @@ file.
 .. note::
     For a long observation with a small low-frequency variation and a high
     oversampling factor, the RAM needed to compute the jitter variation can be
-    very large. You can trade memory for computation time by switching on the
-    `slicing` parameter in the `jitter` section:
+    very large. In this case the user can trade memory for computation time by
+    switching on the `slicing` parameter in the `jitter` section:
 
     .. code-block:: xml
 
@@ -90,15 +90,15 @@ This is equivalent to running the class with the configuration shown above.
 Channel pointing jitter
 =======================
 
-The instrument pointing jitter is shared by all the channels. Because each
-channel has a different plate scale (see also :ref:`pointing`), the jitter must
-be rescaled to the channel pixel. This is handled by
+The instrument pointing jitter is shared by all the channels, but each channel
+has a different plate scale (see also :ref:`pointing`). So the jitter must be
+rescaled to the channel pixel. This is done by
 :class:`~exosim.tasks.subexposures.estimate_ch_jitter.EstimateChJitter`, which
 computes the angular size of each sub-pixel of the focal plane and converts the
 instrument pointing jitter from :math:`deg` into sub-pixels.
 
-Assuming the instrument jitter has already been computed, and the channel plate
-scales are in the parameter dictionary:
+Let's assume that the instrument jitter has already been computed, and that the
+channel plate scales are in the parameter dictionary:
 
 .. code-block:: xml
 
@@ -140,8 +140,8 @@ run as:
 The result is a list of jitter offsets, in pixel units, sampled at a multiple of
 the channel `readout_frequency` cadence, for the full length of the observation.
 
-The new jitter timeline, `jit_time`, may differ from `jitter_time` and from
-channel to channel. It is built from the lowest common multiple of the channel
-`readout_frequency` and the frequency used to sample the input jitter. In
-effect, `ExoSim` oversamples the detector readout in frequency so that the input
-jitter is well represented and aligned with the detector readout scheme.
+Note that the new jitter timeline, `jit_time`, may differ from `jitter_time`, and
+from channel to channel. It is built from the lowest common multiple of the
+channel `readout_frequency` and the frequency used to sample the input jitter. In
+practice, `ExoSim` oversamples the detector readout in frequency, so that the
+input jitter is well represented and aligned with the detector readout scheme.

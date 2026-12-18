@@ -6,9 +6,9 @@ Signals
 
 The data flow in `ExoSim` is handled by the
 :class:`exosim.models.signal.Signal` class. A signal behaves like an array, but
-with methods and arithmetic tailored to what the code needs.
+it has methods and arithmetic designed for what the code needs.
 
-The easiest way to see how it works is a simple case:
+To see how it works, let's start from a simple case:
 
 .. code-block:: python
 
@@ -47,7 +47,7 @@ A dictionary of ``metadata`` can also be attached to a
         metadata = {'test': True}
         signal = Signal(data=data, metadata=metadata)
 
-or they can be attached later as
+or it can be attached later as
 
 .. code-block:: python
 
@@ -87,7 +87,7 @@ The data can then be converted to other units:
 Derived classes
 ---------------
 
-Because units are supported, several specialised classes are derived from
+Since signals support units, several specialised classes are derived from
 :class:`~exosim.models.signal.Signal`:
 
 + :class:`exosim.models.signal.Sed`, which has units of :math:`W \, m^{-2} \, \mu m^{-1}`
@@ -116,13 +116,13 @@ the supported operations also include:
   :class:`numpy.ndarray` or a :class:`~astropy.units.Quantity`;
 + operations in reversed order (``array + Signal``, not only ``Signal + array``).
 
-Units are carried through the operation. Multiplying a
+The units are carried through the operation. For example, multiplying a
 :class:`~exosim.models.signal.Dimensionless` by a
 :class:`~exosim.models.signal.Sed` gives a :class:`~exosim.models.signal.Sed`,
-and so does multiplying a :class:`exosim.models.signal.Radiance` by a solid
-angle. A :class:`~exosim.models.signal.Sed` cannot be added to or subtracted from
-a :class:`~exosim.models.signal.Dimensionless`. This holds between
-:class:`~exosim.models.signal.Signal` classes and also between a
+and the same happens when we multiply a :class:`exosim.models.signal.Radiance` by
+a solid angle. A :class:`~exosim.models.signal.Sed` cannot be added to or
+subtracted from a :class:`~exosim.models.signal.Dimensionless`, and this holds
+between :class:`~exosim.models.signal.Signal` classes and also between a
 :class:`~exosim.models.signal.Signal` and a :class:`~astropy.units.Quantity`.
 
 These operations also work on cached signals. See :ref:`cached` for more.
@@ -255,7 +255,7 @@ resample multidimensional arrays along a given axis.
 
 :func:`~exosim.models.signal.Signal.spectral_rebin` and
 :func:`~exosim.models.signal.Signal.temporal_rebin` are both documented with
-examples. Take spectral binning as an example. Start from the initial values:
+examples. Let's take spectral binning. We start from the initial values:
 
         >>> wavelength = np.linspace(0.1, 1, 10) * u.um
         >>> data = np.ones((10, 1, 10))
@@ -407,10 +407,10 @@ where `N` is the desired size of chunk in MB, which will be set for the environm
 If no output file is given, the code writes to a temporary file.
 
 A cached signal is used slightly differently from a normal one. For a normal
-signal you read the datacube through the ``data`` attribute; for a cached signal
-you should use ``dataset`` instead. ``data`` forces the whole datacube into
-memory, which must be avoided for large datasets, whereas ``dataset`` is the
-chunked :class:`h5py.Dataset` itself.
+signal we read the datacube through the ``data`` attribute, but for a cached
+signal we should use ``dataset`` instead. Be careful with ``data``, because it
+forces the whole datacube into memory, which must be avoided for large datasets.
+The ``dataset`` attribute is the chunked :class:`h5py.Dataset` itself.
 
 You can reach the chunks and set values with the :class:`h5py.Dataset` methods.
 The example below iterates over the chunks and sets every value to 1:

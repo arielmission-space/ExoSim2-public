@@ -173,7 +173,7 @@ class EstimateApertures(Task):
 
             if description["auto_mode"] == "elliptical":
                 ene = description["EnE"]
-                sizes, _surf, ene = aperture.find_elliptical_aperture(focal_plane, ene)
+                sizes, _surf, _ene = aperture.find_elliptical_aperture(focal_plane, ene)
                 wlc = [focal_plane.shape[1] / 2] * table["wavelength"].size
                 dwl = [sizes[0]] * table["wavelength"].size
                 spc = [focal_plane.shape[0] / 2] * table["wavelength"].size
@@ -182,7 +182,9 @@ class EstimateApertures(Task):
 
             if description["auto_mode"] == "rectangular":
                 ene = description["EnE"]
-                sizes, _surf, ene = aperture.find_rectangular_aperture(focal_plane, ene)
+                sizes, _surf, _ene = aperture.find_rectangular_aperture(
+                    focal_plane, ene
+                )
                 wlc = [focal_plane.shape[1] / 2] * table["wavelength"].size
                 dwl = [sizes[1]] * table["wavelength"].size
                 spc = [focal_plane.shape[0] / 2] * table["wavelength"].size
@@ -211,7 +213,7 @@ class EstimateApertures(Task):
 
                 self.debug("estimating apertures for spectral bins")
                 for i in range(wlc.size):
-                    size, _surf, ene = aperture.find_bin_aperture(
+                    size, _surf, _ene = aperture.find_bin_aperture(
                         focal_plane,
                         ene,
                         spatial_with=dwl[i],

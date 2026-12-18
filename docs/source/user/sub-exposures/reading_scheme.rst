@@ -4,14 +4,14 @@
 Reading scheme
 ==============
 
-Once the jitter timelines are ready, define the detector reading scheme.
+Once the jitter timelines are ready, we can define the detector reading scheme.
 
 .. note::
     This model considers only *instantaneous readout* of the detector.
 
-Suppose we want to reproduce the reading scheme from
-:ref:`sub-exposures creation`, where a :math:`60.3 \,s` exposure time is sampled
-by 6 NDRs in 3 groups.
+Let's say we want to reproduce the reading scheme from
+:ref:`sub-exposures creation`, where an exposure time of :math:`60.3 \,s` is
+sampled by 6 NDRs in 3 groups.
 
 .. image:: ../tools/_static/reading_ramp_nclock.png
     :width: 600
@@ -19,7 +19,7 @@ by 6 NDRs in 3 groups.
 
 
 The ramp is sampled at the ``readout_frequency`` cadence defined in
-:ref:`sub-exposures creation`. In this example we assume:
+:ref:`sub-exposures creation`. In this example we assume that:
 
 + the ground (GND) state lasts :math:`0.2\,s`, i.e. 2 simulation clocks at
   :math:`10\,Hz`;
@@ -56,7 +56,7 @@ That is 603 simulation clocks at :math:`0.1\,s` resolution, i.e. exactly
         </readout>
     </channel>
 
-You can also give `readout_frequency` in :math:`Hz` instead of :math:`s`.
+The user can also give `readout_frequency` in :math:`Hz` instead of :math:`s`.
 
 The reading scheme is computed by
 :class:`~exosim.tasks.subexposures.compute_reading_scheme.ComputeReadingScheme`:
@@ -72,8 +72,8 @@ The reading scheme is computed by
             frg_focal_plane=frg_focal_plane)
 
 The outputs of this :class:`~exosim.tasks.task.Task` can look cryptic, because
-they are shaped to optimise the next step of the sub-exposures procedure. Each
-one is:
+they are shaped to optimise the next step of the sub-exposures procedure. They
+are:
 
 + ``clock``: the simulation frequency, the inverse of the
   `high_frequencies_resolution` defined in :ref:`sub-exposures creation`;
@@ -90,8 +90,9 @@ one is:
   is why it needs the focal planes.
 
 
-The exposure time is computed from the configuration with logic equivalent to a
-hardware implementation (an FPGA, say), counting clocks for each operation:
+The exposure time is computed from the configuration with a logic equivalent to a
+hardware implementation (an FPGA, say), which counts the clocks of each
+operation:
 
 .. code-block:: python
 
@@ -104,11 +105,12 @@ hardware implementation (an FPGA, say), counting clocks for each operation:
         + n_clk_RST                        # Reset state
     ) * clock                              # Convert to seconds
 
-This mirrors how readout operations are sequenced in a detector control system
-or in programmable logic, making the timing and event spacing fully transparent.
+This mirrors how the readout operations are sequenced in a detector control
+system or in programmable logic, so the timing and the spacing of the events are
+fully transparent.
 
-For testing, since sampling the whole observation can be slow and produce many
-sub-exposures, you can force the number of exposures:
+Sampling the whole observation can be slow and can produce many sub-exposures. So,
+for testing, the user can force the number of exposures:
 
 .. code-block:: xml
 
@@ -120,8 +122,8 @@ sub-exposures, you can force the number of exposures:
     </channel>
 
 .. note::
-    To help you design the detector reading scheme, `ExoSim` includes a
-    dedicated tool: :ref:`readout_scheme_calculator`.
+    To help design the detector reading scheme, `ExoSim` includes a dedicated
+    tool: :ref:`readout_scheme_calculator`.
 
 The readout scheme, together with everything needed for the instantaneous
 readout, is computed by

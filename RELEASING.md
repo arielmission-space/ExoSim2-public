@@ -1,27 +1,27 @@
 # Releasing ExoSim 2
 
 Full guide: `docs/source/contributing/releasing.rst`
-(rendered at <https://exosim2-public.readthedocs.io/> → Developer guide → Releasing).
+(rendered at <https://exosim2-public.readthedocs.io/>, in Developer guide, Releasing).
 
 ## TL;DR
 
-- **Versioning** is automatic (`setuptools-scm`, from git tags). Nothing to bump
-  by hand. Every commit on `develop` is `X.Y.(Z+1).devN`.
+- **Versioning** is automatic (`setuptools-scm`, from git tags), so there is
+  nothing to bump by hand. Every commit on `develop` is `X.Y.(Z+1).devN`.
 - **Changelog**: when a piece of work is done, run `nox -s changelog-fragment`
-  and describe it. Fragments live in `changelog.d/`.
+  and describe it. The fragments are stored in `changelog.d/`.
 - **Cut a release** from a clean, up-to-date `develop`:
 
   ```console
   nox -s release
   ```
 
-  It asks major/minor/patch **and a short release name**, folds the changelog
-  fragments in, updates `CITATION.cff` / `codemeta.json`, commits, fast-forwards
-  `main`, and pushes the `vX.Y.Z` tag.
+  The command asks for major, minor or patch **and for a short release name**.
+  It then folds the changelog fragments in, updates `CITATION.cff` and
+  `codemeta.json`, commits, fast-forwards `main` and pushes the `vX.Y.Z` tag.
 
-- The tag triggers `.github/workflows/release.yml`:
-  build → TestPyPI → verify install → PyPI → GitHub Release → clone of the
-  tag + release + wheels into `ExoSim2-public`.
+- The tag triggers `.github/workflows/release.yml`, which runs in this order:
+  build, TestPyPI, verify the install, PyPI, GitHub Release, and finally a clone
+  of the tag, the release and the wheels into `ExoSim2-public`.
   `sync-to-public.yml` mirrors the `main` code on every push.
 
 ## One-time setup

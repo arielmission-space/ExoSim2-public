@@ -5,7 +5,7 @@ Sub-exposures automatic recipe
 ==============================
 
 All the steps needed to produce the sub-exposures are collected in a ready-made
-pipeline, under :py:mod:`~exosim.recipes`:
+pipeline, which we find in :py:mod:`~exosim.recipes`:
 
 .. code-block:: python
 
@@ -21,7 +21,7 @@ from the console:
 
     exosim-sub-exposures -c your_config_file.xml -i input_file.h5 -o output_file.h5
 
-Add ``-P`` to also run
+If we add ``-P``, the command also runs
 :class:`~exosim.plots.subExposuresPlotter.SubExposuresPlotter` (documented in
 :ref:`sub-exposures plotter`):
 
@@ -29,7 +29,7 @@ Add ``-P`` to also run
 
     exosim-sub-exposures -c your_config_file.xml -i input_file.h5 -o output_file.h5 -P
 
-You can also set the chunk size (see :ref:`Instantaneous readout`):
+The user can also set the chunk size (see :ref:`Instantaneous readout`):
 
 .. code-block:: console
 

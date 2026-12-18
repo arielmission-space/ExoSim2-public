@@ -4,9 +4,9 @@
 Run configuration
 =================
 
-Information that is shared across the whole simulation is held in the
-``RunConfig`` class, a singleton initialised by
-:class:`~exosim.utils.run_config.RunConfigInit`:
+The information shared by the whole simulation is held in the ``RunConfig``
+class, which is a singleton initialised by
+:class:`~exosim.utils.run_config.RunConfigInit`. We can import it with:
 
 .. code-block:: python
 
@@ -17,8 +17,8 @@ Information that is shared across the whole simulation is held in the
 Parallel processing
 -------------------
 
-`ExoSim` simulations are demanding, so parallel processing matters. Set the
-number of parallel processes with:
+`ExoSim` simulations are demanding, so parallel processing is important. The
+number of parallel processes is set with:
 
 .. code-block:: python
 
@@ -87,8 +87,8 @@ It is used like any other NumPy generator:
 More examples are in the `numpy.random.Generator documentation
 <https://numpy.org/doc/stable/reference/random/generator.html>`_.
 
-`ExoSim` works on chunks of data and the generator may be called inside loops, so
-when the seed is not ``None``,
+`ExoSim` works on chunks of data, and the generator may be called inside loops.
+For this reason, when the seed is not ``None``,
 :func:`~exosim.utils.run_config.RunConfigInit.random_generator` adds 1 to the
-seed at every call. This keeps the draws independent between chunks while staying
-reproducible.
+seed at every call. In this way the draws are independent between chunks, and the
+simulation is still reproducible.

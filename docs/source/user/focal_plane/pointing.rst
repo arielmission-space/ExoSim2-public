@@ -38,7 +38,7 @@ target coordinates:
         </pointing>
     </root>
 
-Then add the same coordinates to the star in the source description (see
+Then the star in the source description needs the same coordinates (see
 :ref:`sources`):
 
 .. code-block:: xml
@@ -56,9 +56,9 @@ Then add the same coordinates to the star in the source description (see
         <dec> +18d53m04s </dec>
     </source>
 
-`ExoSim` also needs the channel plate scale, so it can work out the angular size
-of each pixel and place the star on the focal plane. For an instrument with a
-photometer and a spectrometer, add it under the `detector` section:
+`ExoSim` also needs the channel plate scale, to work out the angular size of
+each pixel and place the star on the focal plane. For an instrument with a
+photometer and a spectrometer, it is added under the `detector` section:
 
 .. code-block:: xml
 
@@ -117,10 +117,10 @@ Multiple sources in the field
 
 `ExoSim` can also put several sources on the focal plane. In this example we add
 two more targets. To keep things simple, they are two more copies of HD 209458,
-called HD 209458 1 and HD 209458 2, at slightly different distances so they can
-be told apart on the focal plane: HD 209458 1 at 55 pc and HD 209458 2 at 35 pc,
-against 47 pc for the original star. Their sky positions are also nudged to
-create the offsets:
+called HD 209458 1 and HD 209458 2. We put them at slightly different distances,
+so that we can tell them apart on the focal plane: 55 pc for HD 209458 1 and
+35 pc for HD 209458 2, against 47 pc for the original star. Their sky positions
+are also nudged, to create the offsets:
 
 .. code-block:: xml
 
@@ -162,9 +162,9 @@ The result looks like this:
 
 .. _HD209458: http://simbad.u-strasbg.fr/simbad/sim-id?Ident=HD%20209458
 
-For the next steps it matters to separate the **target source**, the one
-expected to carry an astronomical signal (see :ref:`Astronomical signals`), from
-the others. Do this with the `source_target` attribute:
+For the next steps we need to separate the **target source**, the one expected
+to carry an astronomical signal (see :ref:`Astronomical signals`), from the
+others. We do it with the `source_target` attribute:
 
 .. code-block:: xml
 

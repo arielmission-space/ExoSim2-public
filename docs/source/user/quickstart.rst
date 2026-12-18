@@ -2,21 +2,19 @@
 Quick start
 ===========
 
-This page walks through the main ways of using the new `ExoSim`. The code can be
-used in two ways:
+This page shows the main ways of using the new `ExoSim`. The code can be used as
+a **stand-alone tool** that runs ready-made pipelines, called `recipes`, or as a
+**library** to build your own custom pipelines.
 
-- as a **stand-alone tool** that runs ready-made pipelines, called `recipes`;
-- as a **library** to build your own custom pipelines.
-
-The rest of the documentation focuses on the functionality inside each recipe,
-and therefore on using the code as a library. This page focuses on the fast,
+The rest of the documentation describes what happens inside each recipe, so it
+looks at the code as a library. This page, instead, focuses on the fast,
 stand-alone run.
 
 Running ExoSim from the console
 -------------------------------
 
-After installation, run `ExoSim` from the console to check the installed
-version:
+Once `ExoSim` is installed, we can run it from the console to check the
+installed version:
 
 .. code-block:: console
 
@@ -142,7 +140,7 @@ versus wavelength.
 Radiometric model
 ~~~~~~~~~~~~~~~~~
 
-Next, run the radiometric model on top of the focal plane you just built (see
+Now the radiometric model can run on top of the focal plane we just built (see
 :ref:`radiometric`):
 
 .. code-block:: console
@@ -190,13 +188,13 @@ pass.
 NDRs
 ~~~~
 
-Finally, build the NDRs (see :ref:`ndrs creation`) on top of the sub-exposures:
+Finally, the NDRs are built on top of the sub-exposures (see :ref:`ndrs creation`):
 
 .. code-block:: console
 
       exosim-ndrs  -c main_example.xml -i test_se.h5 -o test_ndr.h5
 
-And use the dedicated plotter:
+Then use the dedicated plotter:
 
 .. code-block:: console
 
@@ -273,9 +271,9 @@ Driving ExoSim from an AI assistant
 -----------------------------------
 
 `ExoSim 2` ships an optional :doc:`MCP server <mcp>` (``pip install "exosim[mcp]"``).
-An MCP-compatible assistant can then answer questions about ExoSim grounded in
-this documentation, validate configuration files with the real loader, run the
-recipes above in a sandbox, and explain the outputs — see :ref:`mcp-per-client-setup`.
+With it, an MCP-compatible assistant can answer questions about ExoSim using this
+documentation, validate configuration files with the real loader, run the recipes
+above in a sandbox and explain the outputs (see :ref:`mcp-per-client-setup`).
 
 .. _GitHub: https://github.com/arielmission-space/ExoSim2-public
 

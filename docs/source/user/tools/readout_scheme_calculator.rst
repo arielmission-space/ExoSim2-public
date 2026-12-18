@@ -4,7 +4,7 @@
 Readout scheme calculator
 =========================
 
-Suppose we want to produce the readout scheme below, but we only know a few
+Let's say we want to produce the readout scheme below, but we only know a few
 things about it.
 
 .. image:: _static/reading_ramp.png
@@ -24,11 +24,11 @@ convert these human-readable units into the simulation-clock units that
 :class:`~exosim.tasks.subexposures.compute_reading_scheme.ComputeReadingScheme`
 expects (see :ref:`reading_scheme`). Finally, we want to use the ramp sampling
 well, so we do not want to saturate the detector.
-:class:`~exosim.tools.readoutSchemeCalculator.ReadoutSchemeCalculator` handles all
-of this.
+:class:`~exosim.tools.readoutSchemeCalculator.ReadoutSchemeCalculator` takes care
+of all of this.
 
-First, translate the known parameters into the channel section of the tool input
-file:
+First, we translate the known parameters into the channel section of the tool
+input file:
 
 .. code-block:: xml
 
@@ -44,7 +44,7 @@ file:
 
 The ``readout_frequency`` can also be given in :math:`Hz` instead of :math:`s`.
 
-To estimate the saturation time the tool also needs the focal planes. Here we
+The tool also needs the focal planes to estimate the saturation time. Here we
 assume they are stored in ``input_file.h5``:
 
 .. code-block:: python
@@ -77,7 +77,7 @@ which gives the following scheme:
    :width: 600
    :align: center
 
-You can also set a custom exposure time to use instead of the saturation time:
+The user can also set a custom exposure time to use instead of the saturation time:
 
 .. code-block:: xml
 

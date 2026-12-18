@@ -42,8 +42,9 @@ In our experience, most errors raised after a failed run fall into three groups:
 
 2. Python raises :code:`ImportError: No module named exosim`.
 
-    This means ExoSim is not installed in the environment you are using. Run the
-    installation procedure again, or see the solution in :ref:`noVirtualEnv`.
+    This means that ExoSim is not installed in the environment you are using.
+    In this case, run the installation procedure again, or look at the solution
+    in :ref:`noVirtualEnv`.
 
 
 .. _ver:
@@ -51,16 +52,17 @@ In our experience, most errors raised after a failed run fall into three groups:
 What versioning system is used?
 -------------------------------
 
-We use a versioning scheme compliant with the PEP440_ standard. Given a version
+We use a versioning scheme that follows the PEP440_ standard. Given a version
 number ``X.Y.Z``:
 
-- **X** is the major identifier. A change here means a large part of the code has
-  been refactored, and the release is not compatible with previous versions.
+- **X** is the major identifier. A change here means that a large part of the
+  code has been refactored, so the release is not compatible with previous
+  versions.
 - **Y** is the minor identifier. It changes when we add features or change how
   part of the code works. Users will notice these changes and should check the
   documentation if errors occur.
-- **Z** is the patch identifier. We fixed a bug or optimised something, and users
-  will probably not notice the difference.
+- **Z** is the patch identifier. It changes when we fix a bug or optimise
+  something, and users will probably not notice the difference.
 
 You may also see versions of the form ``X.YbZ``, where *b* stands for *beta*.
 Other suffixes are *c* (release candidate) and *r* (release, usually omitted),
@@ -94,7 +96,7 @@ The output includes a *Version* line. From a Python session you can instead run:
 The version is also recorded in the output files of every ExoSim module, in the
 ``ExoSim version`` metadata, and in the ``exosim.log`` file.
 
-Make sure the installed version matches the one in the documentation. If it does
+The installed version should match the one in the documentation. If it does
 not, upgrade your installation.
 
 If you installed `ExoSim` with pip (see :ref:`install from PyPI <install pip>`):
@@ -134,8 +136,8 @@ package. Assuming the file is called `data_file.h5`:
         ...
 
 The file can now be navigated like a Python dictionary. The h5py documentation
-covers reading and writing data
-(https://docs.h5py.org/en/stable/high/dataset.html#reading-writing-data); here is
+explains how to read and write data
+(https://docs.h5py.org/en/stable/high/dataset.html#reading-writing-data). Here is
 a short example:
 
 
@@ -146,8 +148,8 @@ a short example:
     with h5py.File('data_file.h5', 'r+') as input_file:
         data = input_file['first_level']['second_level']['dataset_name'][()]
 
-This navigates the file to the dataset `dataset_name` under
-`first_level/second_level` and loads its full content into the `data` variable.
+This goes to the dataset `dataset_name` under `first_level/second_level` and
+loads its full content into the `data` variable.
 
 .. _load signal table:
 
@@ -167,8 +169,8 @@ you can cast a stored table into an :class:`~astropy.table.QTable` with
         table_data = input_file['first_level']['table_group']
         table = read_table_hdf5(table_data)
 
-Here `table_data` is the group loaded from the HDF5 file; it holds both the table
-and its metadata, stored as `.__table_column_meta__`.
+Here `table_data` is the group loaded from the HDF5 file, and it holds both the
+table and its metadata, stored as `.__table_column_meta__`.
 
 For the :class:`~exosim.models.signal.Signal` class, use
 :func:`exosim.output.hdf5.utils.load_signal`:
@@ -187,13 +189,14 @@ Can I use ExoSim with an AI assistant?
 --------------------------------------
 
 Yes. ExoSim has an optional :doc:`MCP server <user/mcp>`
-(``pip install "exosim[mcp]"``) that exposes its documentation, the real
-configuration loader, the pipelines and output inspection as tools an
-MCP-compatible assistant can call — grounded in the repository, with a sandbox
-around every file access. It works with Claude Desktop, Claude Code, VS Code
-(GitHub Copilot), Cursor and opencode; see :ref:`mcp-per-client-setup`.
+(``pip install "exosim[mcp]"``). It gives an MCP-compatible assistant the tools
+to read the documentation, use the real configuration loader, run the pipelines
+and inspect the outputs. The answers come from the repository itself, and every
+file access goes through a sandbox. It works with Claude Desktop, Claude Code,
+VS Code (GitHub Copilot), Cursor and opencode (see :ref:`mcp-per-client-setup`).
 
-The repository also carries static, tool-neutral guidance for AI assistants
-(``AGENTS.md`` and ``docs/ai-agents/``) — see :ref:`agentic_support`.
+The repository also contains static guidance for AI assistants that does not
+depend on any tool (``AGENTS.md`` and ``docs/ai-agents/``). See
+:ref:`agentic_support`.
 
 .. _h5py: https://docs.h5py.org/en/stable/

@@ -13,16 +13,17 @@ shows how they fit together:
    :width: 600
    :align: center
 
-On the left are the inputs; this guide introduces each one at the point where it
-is needed. The grey area holds the recipes, the pipelines that produce the
-simulated observation. The green column is the output: `ExoSim` writes one file
-per pipeline, so you can change the configuration between recipes without
-re-running everything, since the output of one recipe is the input of the next.
-The plotters are in yellow, and the figures they produce are on the far right.
+On the left there are the inputs, and this guide introduces each of them at the
+point where it is needed. The grey area holds the recipes, which are the
+pipelines that produce the simulated observation. The green column is the output.
+`ExoSim` writes one file per pipeline, and since the output of one recipe is the
+input of the next, we can change the configuration between recipes without
+re-running everything. The plotters are in yellow, and the figures they produce
+are on the far right.
 
-The starting point is the focal plane. From its output file the radiometric
-model, the sub-exposures and then the NDRs can be run in turn. `ExoSim` also
-ships a set of :doc:`tools <tools/index>` that help you prepare the inputs.
+The starting point is the focal plane. From its output file we can run, in turn,
+the radiometric model, the sub-exposures and then the NDRs. `ExoSim` also ships a
+set of :doc:`tools <tools/index>` that help you prepare the inputs.
 
 .. grid:: 2 2 3 3
     :gutter: 3

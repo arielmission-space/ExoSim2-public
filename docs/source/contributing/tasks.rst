@@ -5,9 +5,9 @@ The task structure
 ==================
 
 Instead of plain functions, `ExoSim` uses a task system. A
-:class:`exosim.tasks.task.Task` is a class that carries out one operation and,
-through :class:`~exosim.log.logger.Logger`, comes with logging built in. Tasks
-have a fixed shape, so they can be swapped for custom versions (see
+:class:`exosim.tasks.task.Task` is a class that carries out one operation, and it
+has logging built in through :class:`~exosim.log.logger.Logger`. All the tasks
+have the same structure, so any of them can be replaced by a custom version (see
 :ref:`Custom Tasks`).
 
 Write a task
@@ -63,9 +63,9 @@ Then describe what the task does, in ``execute``:
         self.set_output(variable)
 
 :func:`~exosim.tasks.task.Task.get_task_param` returns the value associated with
-the input name. After the work is done, the result is handed back with
-:func:`~exosim.tasks.task.Task.set_output`. To return several values, pass a
-list:
+the input name. When the work is done, the result is returned with
+:func:`~exosim.tasks.task.Task.set_output`. If the task has several results, we
+pass them as a list:
 
 .. code-block:: python
 

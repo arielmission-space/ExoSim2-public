@@ -4,9 +4,9 @@
 Custom tasks
 ============
 
-`ExoSim` lets you replace some of the default :class:`~exosim.tasks.task.Task`
-implementations with your own version of the same step. Before writing one, read
-:ref:`tasks`.
+In `ExoSim` some of the default :class:`~exosim.tasks.task.Task` implementations
+can be replaced with your own version of the same step. Before writing one,
+please read :ref:`tasks`.
 
 A custom task is a class that inherits from the default one and overrides its
 ``model`` method.
@@ -14,10 +14,10 @@ A custom task is a class that inherits from the default one and overrides its
 An example
 ----------
 
-Suppose we want our own version of
+Let's see an example. Suppose we want our own version of
 :class:`~exosim.tasks.instrument.load_responsivity.LoadResponsivity`. This task
-estimates the detector responsivity and is named in the channel description, as
-described in :ref:`responsivity`.
+estimates the detector responsivity, and it is named in the channel description
+as described in :ref:`responsivity`.
 
 The default task just reads the right column from a file:
 
@@ -73,8 +73,8 @@ to estimate the quantum efficiency from a quadratic law:
     qe(\lambda) = A \cdot (\frac{\lambda}{\lambda_0})^2 + B \cdot \frac{\lambda}{\lambda_0} + C
 
 where :math:`\lambda_0` is a reference wavelength. This law has no physical
-justification; it is chosen precisely because it does not represent any real
-process, so the example stays focused on the code.
+justification. We choose it precisely because it does not represent any real
+process, so that the example stays focused on the code.
 
 We add the model parameters to the channel description:
 
@@ -133,8 +133,8 @@ and write the task:
 The custom ``model`` must return an object of the same type as the default one,
 or `ExoSim` raises an error.
 
-Save the class in its own file, say ``your/path/customResponsivity.py``, and
-point the description at it:
+Now we save the class in its own file, say ``your/path/customResponsivity.py``,
+and point the description at it:
 
 .. code-block:: xml
 

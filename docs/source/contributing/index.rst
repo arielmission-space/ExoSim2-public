@@ -4,9 +4,9 @@
 Developer guide
 ===============
 
-This guide is for anyone extending `ExoSim 2` or contributing to it: the coding
-and documentation conventions, how tasks and signals work internally, how to
-configure a run, and how a release is cut.
+This guide is for anyone who wants to extend `ExoSim 2` or contribute to it. It
+describes the coding and documentation conventions, how tasks and signals work
+internally, how to configure a run and how a release is cut.
 
 .. grid:: 2 2 3 3
     :gutter: 3

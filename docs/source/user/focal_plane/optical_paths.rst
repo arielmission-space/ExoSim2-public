@@ -52,13 +52,13 @@ The default task reads three columns from `datafile`, identified by the keys in
 the `.xml` description: `Wavelength` for the wavelength, `Radiance` for the
 radiance, and `Transmission` for the efficiency.
 
-As with the foregrounds, you can write a custom
+As with the foregrounds, the user can write a custom
 :class:`~exosim.tasks.task.Task` to load or estimate an optical element
-differently, and each optical element can have its own task. Write a new class
-that inherits from
-:class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement`, point the
-`task_model` key at the Python file that contains it, and override only the
-`model` method. As described in the
+differently, and each optical element can have its own task. To do it, write a
+new class that inherits from
+:class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement` and point the
+`task_model` key at the Python file that contains it. Only the `model` method
+needs to be overridden. As described in the
 :class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement`
 documentation, `model` must return a :class:`~exosim.models.signal.Radiance`
 (the element radiance) and a :class:`~exosim.models.signal.Dimensionless` (the
@@ -93,9 +93,9 @@ Surface & filter
 By default, optical elements of type `surface` or `filter` are parsed by
 :class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement` to estimate
 their radiance and transmission. The transmission is read directly from the data
-file. The radiance is either given in the same data file or computed by the
-code: in the latter case, provide an emissivity column and a temperature, and
-the radiance is estimated as
+file, while the radiance can either be given in the same data file or computed by
+the code. In the second case, we provide an emissivity column in the data file
+and a temperature, and the radiance is estimated as
 
 .. math::
 
@@ -131,9 +131,9 @@ Planck black-body law.
 
 By default, `ExoSim` handles surfaces, filters, dichroics, lenses and prisms in
 the same way. Because dichroics are used as beam splitters, they may appear more
-than once in the payload description; in that case, choose the correct
-efficiency column (transmission or reflectivity) for the branch of the optical
-path where the element sits.
+than once in the payload description. In that case, be careful to choose the
+correct efficiency column (transmission or reflectivity) for the branch of the
+optical path where the element sits.
 
 Slit
 ^^^^
@@ -143,13 +143,11 @@ give the slit size on the focal plane in physical units.
 
 A slit acts as a geometric filter on the optical path. It fully diffuses
 contributions that are completely extended or diffuse, such as the self-emission
-of mirrors placed before the slit, or the foreground: these are treated as
-extended sources, and after the slit their distribution is diffused on the focal
+of mirrors placed before the slit, or the foreground. These are treated as extended sources, and after the slit their distribution is diffused on the focal
 plane.
 
 A slit does not account for the dispersion of partially extended elements, and
-it does not affect vignetting or the propagation of the PSF. In short: a slit
-only diffuses fully extended or diffuse contributions, and leaves the PSF
+it does not affect vignetting or the propagation of the PSF. In short, a slit only diffuses fully extended or diffuse contributions, and leaves the PSF
 propagation unchanged.
 
 .. code-block:: xml
@@ -166,7 +164,7 @@ Optics box & detector box
 
 `ExoSim` also supports the optics box and the detector box. For these, the data
 file (here `black_box.ecsv`) sets emissivity and transmission to 1 at every
-wavelength. These are the enclosures around the optics and the detector; their
+wavelength. These are the enclosures around the optics and the detector, and their
 light reaches each detector pixel from a solid angle of
 :math:`\pi - \Omega_{pix}` for the optics box and :math:`\pi` for the detector
 box.
@@ -231,7 +229,7 @@ Custom solid angles can be given in steradians:
 Load from HDF5 file
 ^^^^^^^^^^^^^^^^^^^
 
-You can also load an optical element from an HDF5 file, with
+The user can also load an optical element from an HDF5 file, with
 :class:`~exosim.tasks.load.load_optical_element.LoadOpticalElementHDF5`:
 
 .. code-block:: xml
@@ -279,10 +277,10 @@ Parsing the path
 
 When several optical elements are listed,
 :class:`~exosim.tasks.parse.parsePath.ParsePath` keeps them in the `.xml` order
-and propagates the light from top to bottom: the radiance of the first element
+and propagates the light from top to bottom. The radiance of the first element
 is multiplied by the transmission of the second, then the radiance of the second
-is added; that result is multiplied by the transmission of the third, and the
-radiance of the third is added; and so on (this is the process shown in the
+is added. That result is multiplied by the transmission of the third, and the
+radiance of the third is added, and so on (this is the process shown in the
 figure above). The final transmission is the product of all the individual
 transmissions. The result is a single radiance (still in
 :math:`W/m^2/\mu m/sr`, still a :class:`~exosim.models.signal.Radiance`) and a
@@ -329,9 +327,9 @@ radiance and transmission but a dictionary of several radiances. When the light
 reaches the slit it is diffused, but because the diffusion is computed on the
 focal plane, the code records the information and starts collecting the light
 after the slit as a new radiance. The same happens with the optics and detector
-boxes: they must be multiplied by different solid angles, which are not known
+boxes. They must be multiplied by different solid angles, and these are not known
 until the whole channel is parsed, so `ExoSim` keeps their light in separate
-radiances. In the end the dictionary holds: the radiance from the contributions
+radiances. In the end, the dictionary holds the radiance from the contributions
 before the slit, the radiance from the contributions after the slit but before
 the boxes, the radiance for the optics box, and the radiance for the detector
 box.
@@ -396,9 +394,10 @@ Each channel can define and parse its own optical path, either with
 :class:`~exosim.models.channel.Channel` class.
 
 The :class:`~exosim.models.channel.Channel` class holds all the routing needed
-to move forward to the focal-plane production. Instantiate it with a dictionary
-describing the channel plus the :ref:`wavelength grid` and :ref:`temporal grid`,
-then parse the path with :func:`~exosim.models.channel.Channel.parse_path`:
+to move forward to the focal-plane production. We instantiate it with a
+dictionary describing the channel plus the :ref:`wavelength grid` and
+:ref:`temporal grid`, and then we parse the path with
+:func:`~exosim.models.channel.Channel.parse_path`:
 
 .. code-block:: python
 

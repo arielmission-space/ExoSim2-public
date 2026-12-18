@@ -40,14 +40,14 @@ with
     :width: 500
     :align: center
 
-Applying such a map to the focal plane gives:
+If we apply such a map to the focal plane, we get:
 
 .. image:: _static/Photometer_ndrs_dp.png
     :width: 500
     :align: center
 
 .. note::
-    You can develop custom versions of this task (see :ref:`Custom Tasks`).
+    The user can develop custom versions of this task (see :ref:`Custom Tasks`).
 
 .. note::
     If no dead pixel map is available, `ExoSim` includes a dedicated tool to

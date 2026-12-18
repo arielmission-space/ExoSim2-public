@@ -6,15 +6,15 @@ Cosmic rays
 
 The :class:`~exosim.tasks.detector.addCosmicRays.AddCosmicRays` task models the
 effect of cosmic rays on the detector during the exposure. Cosmic rays are
-high-energy particles from space that add noise to the data; this task simulates
-that effect by adding cosmic-ray events to the sub-exposures.
+high-energy particles from space that add noise to the data, and the task
+simulates this by adding cosmic-ray events to the sub-exposures.
 
 How it works
 ------------
 
-A cosmic ray can hit the detector in one of several predefined shapes (a cross,
-a rectangle, a single pixel, and so on) and can saturate the pixels it touches,
-setting them to the detector full-well depth. You can specify the shapes and
+A cosmic ray can hit the detector in one of several predefined shapes (a cross, a
+rectangle, a single pixel, and so on), and it can saturate the pixels it touches,
+setting them to the detector full-well depth. The user can specify the shapes and
 their probabilities.
 
 The number of cosmic-ray events is computed from:
@@ -25,7 +25,7 @@ The number of cosmic-ray events is computed from:
 - the number of spatial and spectral pixels;
 - the sub-exposure integration times.
 
-Set these in the configuration file:
+All of these are set in the configuration file:
 
 .. code-block:: xml
 
@@ -88,7 +88,7 @@ event, are:
 Specifying probabilities
 ------------------------
 
-Set the probability of each shape in the configuration file:
+The probability of each shape is set in the configuration file:
 
 .. code-block:: xml
 
@@ -116,4 +116,4 @@ a cosmic ray in a table, for reproducibility.
 
 
 .. note::
-    You can develop custom versions of this task (see :ref:`Custom Tasks`).
+    The user can develop custom versions of this task (see :ref:`Custom Tasks`).

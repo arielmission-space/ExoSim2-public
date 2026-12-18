@@ -5,9 +5,9 @@
 Radiometric model operating modes
 =================================
 
-The radiometric model has three operating modes, selected automatically from the
-configuration and the input files. This is handled by the
-:class:`~exosim.recipes.radiometric_model.RadiometricModel` class.
+The radiometric model has three operating modes. The
+:class:`~exosim.recipes.radiometric_model.RadiometricModel` class selects the
+right one automatically, looking at the configuration and at the input files.
 
 Usage
 -----
@@ -25,26 +25,27 @@ the console:
 
     exosim-radiometric -c your_config_file.xml -o output_file.h5
 
-Add ``-P`` to also run
+If we also want to run
 :class:`~exosim.plots.radiometric_plotter.RadiometricPlotter` (documented in
-:ref:`radiometric plotter`):
+:ref:`radiometric plotter`), it is enough to add ``-P``:
 
 .. code-block:: console
 
     exosim-radiometric -c your_config_file.xml -o output_file.h5 -P
 
-The radiometric pipeline stores its products in the output file by default, with
+By default the radiometric pipeline stores its products in the output file, with
 :func:`exosim.recipes.radiometric_model.RadiometricModel.write`. If the output
-format is the default HDF5_, see :ref:`loadHDF5` in the :ref:`FAQs` section for
-how to read the data, and :ref:`load signal table` in particular for how to cast
-the focal plane into a :class:`~exosim.models.signal.Signal`.
+format is the default HDF5_, :ref:`loadHDF5` in the :ref:`FAQs` section explains
+how to read the data, and :ref:`load signal table` in particular explains how to
+cast the focal plane into a :class:`~exosim.models.signal.Signal`.
 
 .. _HDF5: https://www.hdfgroup.org/solutions/hdf5/
 
 How the mode is selected
 ------------------------
 
-The mode is chosen from the configuration and the input files, in this order:
+The recipe checks the configuration and the input files in this order, and it
+takes the first mode that applies:
 
 1. **Target-list mode**: when ``targetlist_filepath`` is set in the sky
    configuration.
@@ -59,8 +60,8 @@ Target-list mode
 ----------------
 
 When ``targetlist_filepath`` is set in the sky configuration, the radiometric
-model processes several targets in one run. This is the mode for survey planning
-and for comparing targets.
+model processes several targets in one run. This is the mode to use for survey
+planning and for comparing targets.
 
 For each target the pipeline:
 
@@ -73,15 +74,15 @@ The focal planes are built with the payload oversampling and the population
 selected in the channel (the PRF by default, :ref:`prf population`), as in the
 other modes, so the pixel signals are integrals of the PSF over the pixel area.
 With the sampled population this integral is done by the intra-pixel response
-function (see :ref:`irf`). Earlier versions forced the
-oversampling to 1 in this mode, so that the PSF was sampled at the pixel centres
-and not integrated; for undersampled PSFs the brightest pixel, and with it the
-saturation time and the frame time, was wrong by tens of per cent.
+function (see :ref:`irf`). Earlier versions forced the oversampling to 1 in
+this mode, so the PSF was sampled at the pixel centres and not integrated. For
+undersampled PSFs this got the brightest pixel wrong by tens of per cent, and
+with it the saturation time and the frame time.
 
 Configuration
 ~~~~~~~~~~~~~~
 
-Point the sky section at a target list. By default it is loaded by
+The sky section needs to point to a target list, which by default is loaded by
 :class:`~exosim.tasks.load.load_source_list.LoadSourceList`:
 
 .. code-block:: xml
@@ -119,7 +120,7 @@ The column names in the file are mapped to the physical parameters through the
 Output structure
 ~~~~~~~~~~~~~~~~~
 
-In target-list mode the output file is organised per target:
+In target-list mode the output file is organised by target:
 
 .. code-block::
 
@@ -168,12 +169,14 @@ Existing focal-plane mode
 -------------------------
 
 When a focal-plane file already exists and no target list is set, the radiometric
-model loads that focal plane and computes the radiometric estimates directly.
+model loads that focal plane and computes the radiometric estimates from it
+directly.
 
 .. image:: _static/radiometric-full.png
     :align: center
 
-Starting from the existing focal plane, the pipeline runs the signal estimation:
+Starting from the existing focal plane, the pipeline first runs the signal
+estimation:
 
 1. build the wavelength table (see :ref:`wavelength bin`);
 2. estimate the aperture sizes and pixel counts (see :ref:`estimate apertures`);
@@ -205,16 +208,16 @@ Single-source mode
 ------------------
 
 If no focal plane is available as input,
-:class:`~exosim.recipes.radiometric_model.RadiometricModel` builds one.
+:class:`~exosim.recipes.radiometric_model.RadiometricModel` builds one itself.
 
 .. image:: _static/non_existing_fp.png
     :align: center
 
-Following the figure, the pipeline loads the input configuration file, removes
-the temporal dimension (the radiometric model does not need it), isolates each
-optical element so it can estimate its contribution, and builds the focal plane
-with the :ref:`focal plane recipe`. From there, the :ref:`existing_fp` pipeline
-runs on the new focal plane.
+Following the figure, the pipeline loads the input configuration file and removes
+the temporal dimension, because the radiometric model does not need it. Then it
+isolates each optical element, so that it can estimate its contribution, and it
+builds the focal plane with the :ref:`focal plane recipe`. From there, the
+:ref:`existing_fp` pipeline runs on the new focal plane.
 
 Output files
 ------------
@@ -225,8 +228,8 @@ What the model writes depends on the mode:
   target.
 - **Existing focal-plane mode**: the input HDF5 file, with the radiometric
   information added next to the focal-plane data.
-- **Single-source mode**: the radiometric results in the output file you
-  specify.
+- **Single-source mode**: the radiometric results in the output file specified by
+  the user.
 
-Every output holds the full radiometric table, with the wavelength grid, the
-signal estimates and the noise for each channel.
+In every case the output holds the full radiometric table, with the wavelength
+grid, the signal estimates and the noise of each channel.

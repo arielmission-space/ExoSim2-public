@@ -4,11 +4,11 @@
 Estimate apertures
 ==================
 
-Once the wavelength table is ready, the next step is to estimate the aperture
-sizes for the photometry. By default this is done by
+Once the wavelength table is ready, the next step is to estimate the size of the
+apertures we use for the photometry. By default this is done by
 :class:`~exosim.tasks.radiometric.estimate_apertures.EstimateApertures`, which
-has many options; you can also replace it with a custom task (see
-:ref:`Custom Tasks`). Name the aperture task under the `radiometric` keyword:
+has many options. The user can also replace it with a custom task (see
+:ref:`Custom Tasks`). The aperture task is named under the `radiometric` keyword:
 
 .. code-block:: xml
 
@@ -26,8 +26,8 @@ has many options; you can also replace it with a custom task (see
 
 Inside :class:`~exosim.recipes.radiometric_model.RadiometricModel` this task is
 handled by
-:func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_apertures`. To
-use the default task in a script on a channel:
+:func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_apertures`.
+To use the default task in a script, on a channel, it is enough to do:
 
 .. code-block:: python
 
@@ -39,21 +39,21 @@ use the default task in a script on a channel:
                                        description=description['radiometric']['aperture_photometry'],
                                        wl_grid=wl_grid)
 
-where `table` is the wavelength radiometric table, `focal_plane` is the channel
-source focal-plane array, `description` is the dictionary with the
+where `table` is the wavelength radiometric table, `focal_plane` is the source
+focal-plane array of the channel, `description` is the dictionary with the
 aperture-photometry information from the `xml` file, and `wl_grid` is the
-focal-plane wavelength grid.
+wavelength grid of the focal plane.
 
 .. caution::
-    If you omit the `apertures_task` keyword from the channel description, the
+    If the `apertures_task` keyword is missing from the channel description, the
     default
     :class:`~exosim.tasks.radiometric.estimate_apertures.EstimateApertures` task
-    is used. See :ref:`Custom Tasks` to develop a custom
+    is used. See :ref:`Custom Tasks` to learn how to develop a custom
     :class:`~exosim.tasks.task.Task`.
 
-This :class:`~exosim.tasks.task.Task` returns a
-:class:`~astropy.table.QTable` with the centres, sizes and shapes of the channel
-apertures.
+The :class:`~exosim.tasks.task.Task` returns a
+:class:`~astropy.table.QTable` with the centres, the sizes and the shapes of the
+apertures of the channel.
 
 ====================    ====================================================
 keyword                 content
@@ -65,14 +65,15 @@ spatial_size            size of the aperture in the spatial direction
 aperture_shape          shape of the aperture (rectangular or elliptical)
 ====================    ====================================================
 
-The rest of this page covers the :class:`~exosim.tasks.task.Task` options.
+The rest of this page describes the options of the
+:class:`~exosim.tasks.task.Task`.
 
 Spectral and spatial modes
 ==========================
 
-The spectral and spatial modes control how the focal-plane data are summed in
-the two directions. Combining them gives you full control over the summing
-method.
+The spectral and spatial modes decide how the focal-plane data are summed in the
+two directions. We can combine them, so the user has full control over the
+summing method.
 
 Spectral modes
 --------------
@@ -82,8 +83,8 @@ The spectral mode is set with the `spectral_mode` keyword.
 Rows
 ^^^^
 
-With `spectral_mode` set to `row`, the aperture in the spectral direction is
-sized to sum the full pixel row.
+With `spectral_mode` set to `row`, the aperture in the spectral direction has the
+size needed to sum the full pixel row.
 
 .. code-block:: xml
 
@@ -109,9 +110,9 @@ sized to sum the full pixel row.
 Wavelength solution
 ^^^^^^^^^^^^^^^^^^^^
 
-With `spectral_mode` set to `wl_solution`, the aperture in the spectral
-direction is sized from the spectral bin width in the radiometric table (see
-:ref:`wavelength bin`).
+With `spectral_mode` set to `wl_solution`, the size of the aperture in the
+spectral direction comes from the width of the spectral bin in the radiometric
+table (see :ref:`wavelength bin`).
 
 .. code-block:: xml
 
@@ -135,7 +136,8 @@ Spatial modes
 -------------
 
 Only one spatial mode is available. With `spatial_mode` set to `column`, the
-aperture in the spatial direction is sized to sum the full pixel column.
+aperture in the spatial direction has the size needed to sum the full pixel
+column.
 
 
 .. code-block:: xml
@@ -159,8 +161,8 @@ aperture in the spatial direction is sized to sum the full pixel column.
 Use-case examples
 -----------------
 
-To sum all the pixel values for a photometer, you can either use the automatic
-`full` mode (shown below),
+To sum all the pixel values of a photometer, we can use the automatic `full` mode
+(shown below),
 
 .. code-block:: xml
 
@@ -177,8 +179,8 @@ To sum all the pixel values for a photometer, you can either use the automatic
 
     </channel>
 
-or set the mode in each direction and let
-:class:`~exosim.tasks.radiometric.estimate_apertures.EstimateApertures` sum all
+or we can set the mode in each direction, and
+:class:`~exosim.tasks.radiometric.estimate_apertures.EstimateApertures` sums all
 the rows and columns:
 
 .. code-block:: xml
@@ -197,7 +199,7 @@ the rows and columns:
 
     </channel>
 
-To sum all the pixels along the columns of a spectral bin for a spectrometer,
+To sum all the pixels along the columns of a spectral bin, for a spectrometer, we
 combine the `column` and `wl_solution` modes:
 
 .. code-block:: xml
@@ -220,15 +222,15 @@ Automatic modes
 ===============
 
 :class:`~exosim.tasks.radiometric.estimate_apertures.EstimateApertures` also has
-automatic modes that search for the best aperture.
+automatic modes, which search for the best aperture.
 
 Elliptical apertures
 --------------------
 
-Set with `auto_mode` equal to `elliptical`. This runs
-:func:`~exosim.utils.aperture.find_elliptical_aperture`, which looks for the
-elliptical aperture on the focal plane that encloses at least the encircled
-energy set by the `EnE` keyword, with the fewest pixels.
+This mode is set with `auto_mode` equal to `elliptical`, and it runs
+:func:`~exosim.utils.aperture.find_elliptical_aperture`. The function looks on
+the focal plane for the elliptical aperture with the fewest pixels that encloses
+at least the encircled energy set by the `EnE` keyword.
 
 The `spectral_size` and `spatial_size` columns of an elliptical aperture are the
 semi-axes :math:`a` and :math:`b` of the ellipse, as used by
@@ -236,6 +238,11 @@ semi-axes :math:`a` and :math:`b` of the ellipse, as used by
 of pixels used for the dark current and the read noise, is :math:`\pi a b`.
 Aperture tables written before version 2.2.3 used :math:`\pi (a/2)(b/2)`, four
 times too small, and should be regenerated.
+
+Many ellipses hold the same energy, and the function looks for the smallest. Up to
+version 2.4.1 it stopped on any of them, often a long and thin one, so the size
+could change a lot after a tiny change of the focal plane. Tables written with
+the `elliptical` and `rectangular` modes of those versions should be regenerated.
 
 .. code-block:: xml
 
@@ -259,10 +266,10 @@ times too small, and should be regenerated.
 Rectangular apertures
 ---------------------
 
-Set with `auto_mode` equal to `rectangular`. This runs
-:func:`~exosim.utils.aperture.find_rectangular_aperture`, which looks for the
-rectangular aperture on the focal plane that encloses at least the encircled
-energy set by the `EnE` keyword, with the fewest pixels.
+This mode is set with `auto_mode` equal to `rectangular`, and it runs
+:func:`~exosim.utils.aperture.find_rectangular_aperture`. The function looks on
+the focal plane for the rectangular aperture with the fewest pixels that
+encloses at least the encircled energy set by the `EnE` keyword.
 
 
 .. code-block:: xml
@@ -287,10 +294,10 @@ energy set by the `EnE` keyword, with the fewest pixels.
 Spectral-bin apertures
 ----------------------
 
-Set with `auto_mode` equal to `bin`. This runs
-:func:`~exosim.utils.aperture.find_bin_aperture`, which looks for a rectangular
-aperture with a fixed spectral size that encloses at least the encircled energy
-set by the `EnE` keyword, with the fewest pixels.
+This mode is set with `auto_mode` equal to `bin`, and it runs
+:func:`~exosim.utils.aperture.find_bin_aperture`. The function looks for the
+rectangular aperture with a fixed spectral size and the fewest pixels that
+encloses at least the encircled energy set by the `EnE` keyword.
 
 
 .. code-block:: xml
@@ -315,8 +322,8 @@ set by the `EnE` keyword, with the fewest pixels.
 Full aperture
 -------------
 
-Set with `auto_mode` equal to `full`. This creates a rectangular aperture the
-size of the whole focal plane.
+This mode is set with `auto_mode` equal to `full`, and it creates a rectangular
+aperture with the size of the whole focal plane.
 
 .. code-block:: xml
 

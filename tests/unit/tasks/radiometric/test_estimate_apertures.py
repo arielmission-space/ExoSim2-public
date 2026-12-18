@@ -11,8 +11,9 @@ from unittest.mock import patch
 import astropy.units as u
 import numpy as np
 import pytest
-from astropy.table import QTable
+from astropy.table import QTable, hstack
 
+from exosim.tasks.radiometric.aperture_photometry import AperturePhotometry
 from exosim.tasks.radiometric.estimate_apertures import EstimateApertures
 
 
@@ -291,6 +292,33 @@ class TestEstimateAperturesAutoModes:
             except (AttributeError, KeyError, TypeError):
                 # Expected for complex configuration
                 pass
+
+    @pytest.mark.parametrize("mode", ["rectangular", "elliptical"])
+    def test_spectral_and_spatial_sides(self, mode):
+        """A PSF long in the spatial direction gets an aperture long in it, and
+        the photometry on the table collects the energy asked for."""
+        y, x = np.mgrid[0:64, 0:64]
+        focal_plane = np.exp(-((x - 32) ** 2) / 18.0 - (y - 32) ** 2 / 98.0)
+        table, _, wl_grid = self.create_auto_inputs()
+        table = table[:1]
+        description = {"auto_mode": mode, "EnE": 0.91}
+
+        result = EstimateApertures()(
+            table=table,
+            focal_plane=focal_plane,
+            description=description,
+            wl_grid=wl_grid,
+        )
+        # the area changes little around the best ratio, so the pixels move the
+        # ratio more than the area; swapped sides would give 3 / 7
+        assert result["spatial_size"][0] / result["spectral_size"][0] == (
+            pytest.approx(7 / 3, rel=0.15)
+        )
+        signal = AperturePhotometry()(
+            table=hstack((table, result)), focal_plane=focal_plane * u.ct / u.s
+        )
+        # 1e-3: photutils 2.3 approximates the overlap of rectangles in the photometry
+        assert signal[0].value / focal_plane.sum() == pytest.approx(0.91, abs=1e-3)
 
     @patch("exosim.utils.aperture.find_bin_aperture")
     def test_auto_mode_bin(self, mock_find_bin):

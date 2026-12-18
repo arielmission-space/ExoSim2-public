@@ -7,7 +7,7 @@ Shot noise
 Shot noise is added to each sub-exposure by
 :class:`~exosim.tasks.detector.addShotNoise.AddShotNoise`.
 
-Enable it in the channel configuration file:
+We enable it in the channel configuration file:
 
 .. code-block:: xml
 
@@ -17,7 +17,7 @@ Enable it in the channel configuration file:
         </detector>
     </channel>
 
-or disable it by setting `shot_noise` to `False`.
+and we disable it by setting `shot_noise` to `False`.
 
 This :class:`~exosim.tasks.task.Task` replaces each pixel value with a random
 draw from a Poisson distribution centred on its true value:

@@ -8,10 +8,10 @@ ExoSim 2 documentation
 from space telescopes, ground-based observatories, and sub-orbital platforms.
 It models the full observation chain, from the astronomical sources through the
 instrument optics, the dispersers, the detector arrays and the readout
-electronics, reproducing both the astrophysical signal and the instrumental
-systematics. It is written in Python 3 with a modular, object-oriented design, so
-almost every component can be swapped for a custom implementation without
-rewriting the rest of the pipeline.
+electronics. In this way it reproduces both the astrophysical signal and the
+instrumental systematics. It is written in Python 3 with a modular,
+object-oriented design, so almost every component can be swapped for a custom
+implementation without rewriting the rest of the pipeline.
 
 This guide walks through the simulation steps with worked examples and explains
 how to configure ExoSim 2 for the instrument you want to model.
@@ -19,10 +19,10 @@ how to configure ExoSim 2 for the instrument you want to model.
 .. admonition:: Do you only need signal and noise budgets?
     :class: seealso
 
-    If you do not need the time-domain focal plane — you just want signal and
-    noise budgets, saturation times, photometric apertures and wavelength bins —
-    `ExoRad 2 <https://exorad2-public.readthedocs.io/>`__ is the faster, lighter
-    option. It is the radiometric core ExoSim 2 builds on.
+    If you do not need the time-domain focal plane, and you only want signal and
+    noise budgets, saturation times, photometric apertures and wavelength bins,
+    `ExoRad 2 <https://exorad2-public.readthedocs.io/>`__ is the faster and
+    lighter option. It is the radiometric core that ExoSim 2 builds on.
 
 .. grid:: 2 2 2 2
     :gutter: 3
@@ -132,33 +132,34 @@ What can ExoSim 2 do?
 =====================
 
 - **Radiometric modelling**: fast estimates of signal and noise budgets,
-  aperture photometry, saturation analysis, and multiaccum readout factors for
-  performance prediction and observing-time calculations.
-- **Full time-domain simulation**: focal-plane evolution, sub-exposures with
-  pointing jitter, and realistic detector readouts (NDRs) to test data reduction
-  pipelines against a known truth.
-- **Comprehensive noise budget**: photon noise, read noise, dark current, and
-  user-defined noise sources with realistic detector behaviour.
-- **Low-frequency systematics**: pointing jitter, thermal fluctuations, and
-  detector drifts captured across the full observation timescale.
-- **Multi-instrument support**: configured out of the box for the Ariel space
-  mission, with community-contributed configurations for JWST and ground-based
-  spectrographs.
-- **Flexible configuration and outputs**: XML and YAML parameter files with
-  inheritance and full unit handling via Astropy, and structured,
-  self-documenting HDF5 outputs.
+  aperture photometry, saturation analysis and multiaccum readout factors, to
+  predict the performance and calculate the observing time.
+- **Full time-domain simulation**: the focal plane evolves in time, the
+  sub-exposures include the pointing jitter, and the detector readouts (NDRs)
+  are realistic, so data reduction pipelines can be tested against a known
+  truth.
+- **Noise budget**: photon noise, read noise, dark current and user-defined
+  noise sources, with realistic detector behaviour.
+- **Low-frequency systematics**: pointing jitter, thermal fluctuations and
+  detector drifts, followed across the full observation timescale.
+- **Multi-instrument support**: ExoSim 2 is configured out of the box for the
+  Ariel space mission, and the community has contributed configurations for JWST
+  and ground-based spectrographs.
+- **Flexible configuration and outputs**: the parameters are set in XML or YAML
+  files with inheritance and full unit handling via Astropy, and the outputs are
+  structured, self-documenting HDF5 files.
 
 Who should use ExoSim 2?
 ========================
 
-- **Mission planners and instrument scientists** exploring design trade-offs
+- **Mission planners and instrument scientists**, who explore design trade-offs
   before the hardware is built.
-- **Observers** estimating signal-to-noise ratios and feasibility before
+- **Observers**, who estimate signal-to-noise ratios and feasibility before
   submitting a proposal.
-- **Data-pipeline developers** validating reduction algorithms against
-  known-truth synthetic data.
-- **Students** gaining hands-on experience with realistic observation scenarios
-  without needing telescope time.
+- **Data-pipeline developers**, who validate reduction algorithms against
+  synthetic data with a known truth.
+- **Students**, who gain hands-on experience with realistic observation
+  scenarios without needing telescope time.
 
 Cite
 ====

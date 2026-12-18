@@ -8,11 +8,11 @@ General settings
 ================
 
 This section explains how to set up a simulation. To simulate a specific
-observation you need to describe two things: the astronomical scene and the
-instrument payload. In ExoSim you describe both in XML files.
+observation we need to describe two things, the astronomical scene and the
+instrument payload, and in ExoSim we describe both in XML files.
 
-The starting point is a **main configuration** `.xml` file. It acts as an index
-that lists your settings and points to the other configuration files.
+We start from a **main configuration** `.xml` file. We can think of it as an
+index: it lists the settings and points to the other configuration files.
 :class:`~exosim.tasks.load.load_options.LoadOptions` parses it into a dictionary.
 
 Configuration path
@@ -29,7 +29,7 @@ The first thing to set is the configuration path:
     </root>
 
 This is the directory that holds all the data the simulation needs. Every time
-you write ``__ConfigPath__`` in an `.xml` file, the parser
+``__ConfigPath__`` appears in an `.xml` file, the parser
 (:class:`~exosim.tasks.load.load_options.LoadOptions`) replaces it with this
 path.
 
@@ -49,9 +49,9 @@ The code then replaces every ``__CustomKeyword__`` with `your_value`.
 Wavelength grid
 ---------------
 
-Next, set up a wavelength grid. It is used to produce the emissions and signals
-of every source in the simulation; these quantities are later rebinned onto the
-instrument wavelength grid when the focal plane is built.
+Next we need a wavelength grid. The code uses it to produce the emissions and
+signals of every source in the simulation, and these quantities are rebinned onto
+the instrument wavelength grid later, when the focal plane is built.
 
 .. code-block:: xml
 
@@ -83,7 +83,7 @@ Given the minimum and maximum wavelengths, the number of bins is
 
     n_{bins} = \frac{\log \left( \frac{\lambda_{max}}{\lambda_{min}} \right) } {\log \left( 1 + \frac{1}{R}\right)} + 1
 
-In Python, the wavelength grid is parsed as follows:
+In Python, we parse the wavelength grid as follows:
 
 .. code-block:: python
 
@@ -103,7 +103,7 @@ In Python, the wavelength grid is parsed as follows:
 Temporal grid
 -------------
 
-Now set the temporal grid.
+Now the temporal grid needs to be set.
 
 .. code-block:: xml
 
@@ -115,9 +115,9 @@ Now set the temporal grid.
         </time_grid>
     </root>
 
-This is the focal-plane temporal grid, and it should only be used for
-low-frequency variations. High-frequency dependencies are handled by a dedicated
-pipeline, discussed later. This data is passed to
+This is the focal-plane temporal grid, so it should only be used for
+low-frequency variations. A dedicated pipeline handles the high-frequency
+dependencies, and we'll see it later. The data is passed to
 :func:`~exosim.utils.grids.time_grid`, which produces an evenly sampled grid.
 
 .. code-block:: python
@@ -140,7 +140,7 @@ function returns a single-element array containing only the `start_time`.
 Sky and payload
 ---------------
 
-Finally, describe the astronomical scene and the instrument payload:
+Finally, we describe the astronomical scene and the instrument payload:
 
 .. code-block:: xml
 
@@ -154,8 +154,8 @@ Finally, describe the astronomical scene and the instrument payload:
         </payload>
     </root>
 
-Here we use two separate `.xml` files for the sky and the payload, and
-``__ConfigPath__`` to point at files inside the configuration directory. The
+Here the sky and the payload are in two separate `.xml` files, and
+``__ConfigPath__`` points at files inside the configuration directory. The
 `config` keyword tells the parser
 (:class:`~exosim.tasks.load.load_options.LoadOptions`) to load another `.xml`
 file.

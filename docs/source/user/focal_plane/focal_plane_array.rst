@@ -6,7 +6,7 @@ Create the focal planes
 -----------------------
 
 The next step in the :class:`~exosim.models.channel.Channel` pipeline is to
-create an empty focal plane to populate, with
+create an empty focal plane that we can then populate. We do it with
 :func:`~exosim.models.channel.Channel.create_focal_planes`:
 
 .. code-block:: python
@@ -59,16 +59,17 @@ sub-pixels.
 
     With the sampled population the result converges as the factor grows: an
     oversampling of 3 typically gives the brightest pixel within a few per cent
-    of an oversampling of 5. Odd factors are preferred: the centre of a physical pixel
-    then falls on a sub-pixel centre, sub-pixel ``osf * m + osf // 2`` for pixel
+    of an oversampling of 5. Odd factors are preferred: the centre of a physical
+    pixel then falls on a sub-pixel centre, sub-pixel ``osf * m + osf // 2`` for pixel
     ``m``, which is where every reader takes the physical pixels from.
 
 
 Wavelength solution
 ^^^^^^^^^^^^^^^^^^^
 
-For a `spectrometer` channel, the wavelength solution gives the wavelength
-collected by each pixel in the dispersion direction. It is specified as:
+For a `spectrometer` channel we need to know which wavelength each pixel
+collects in the dispersion direction, and this is the wavelength solution. It is
+specified as:
 
 .. code-block:: xml
 
@@ -83,14 +84,14 @@ collected by each pixel in the dispersion direction. It is specified as:
 The `wl_sol.ecsv` file is a table with three columns, `Wavelength`, `x` and `y`,
 where `x` is the dispersion direction and `y` is the spatial direction. If `y`
 is 0 at every wavelength, the source light is dispersed only along the
-dispersion direction; otherwise it is also dispersed spatially. The wavelengths
+dispersion direction. Otherwise, it is also dispersed spatially. The wavelengths
 assigned to each pixel are stored on the focal plane, in the `spectral` and
 `spatial` attributes of the :class:`~exosim.models.signal.Signal`.
 
-`wl_solution_task` names the task that loads the wavelength solution; the default
-is
+`wl_solution_task` names the task that loads the wavelength solution. The
+default is
 :class:`~exosim.tasks.instrument.load_wavelength_solution.LoadWavelengthSolution`,
-which can be customised (see :ref:`Custom Tasks`).
+and it can be customised (see :ref:`Custom Tasks`).
 
 The **center** key sets the central pixel in the spectral direction:
 
@@ -106,8 +107,8 @@ factor.
 
 A `photometer` channel needs no wavelength solution. The
 :class:`~exosim.tasks.instrument.create_focal_plane_array.CreateFocalPlaneArray`
-task uses the detector responsivity to derive a wavelength solution for the next
-step (:ref:`rescale contribution`).
+task derives one from the detector responsivity, for the next step
+(:ref:`rescale contribution`).
 
 Source and foreground focal planes
 ----------------------------------
@@ -119,10 +120,10 @@ stacks copies of it along the temporal axis.
 .. image:: _static/signal_class.png
     :align: center
 
-Finally, :func:`~exosim.models.channel.Channel.create_focal_planes` duplicates
-the stack to create a focal plane for the foreground contributions. This
-populates the `focal_plane` and `frg_focal_plane` attributes of
-:class:`~exosim.models.channel.Channel`.
+Then :func:`~exosim.models.channel.Channel.create_focal_planes` duplicates the
+stack, to have a focal plane for the foreground contributions as well. In this
+way the `focal_plane` and `frg_focal_plane` attributes of
+:class:`~exosim.models.channel.Channel` are populated.
 
 
 .. _focal plane population:
@@ -181,8 +182,8 @@ signals (:math:`counts/s/pixel`):
         channel.rescale_contributions()
 
 :func:`~exosim.models.channel.Channel.rescale_contributions` updates the
-`sources` and `path` keys of :class:`~exosim.models.channel.Channel` by rebinning
-the signals onto the focal-plane dispersion binning. It then estimates the
+`sources` and `path` keys of :class:`~exosim.models.channel.Channel`. It rebins
+the signals onto the focal-plane dispersion binning, then estimates the
 wavelength-solution gradient from the pixel wavelength solution and multiplies
 the signal by it. For a `photometer` the wavelength axis includes both ends of the
 band, so the two end samples are weighted by half a step (trapezoid rule) and the
@@ -202,15 +203,15 @@ the radiances by the wavelength step a second time.
 Populate the focal plane (sampled population)
 ----------------------------------------------
 
-With the sampled population, populate the source focal plane following this
+With the sampled population, we populate the source focal plane following this
 scheme:
 
 .. image:: _static/focal_plane_population.png
     :align: center
 
-First, produce a monochromatic PSF for each wavelength sampled in the pixel
-wavelength solution. Then multiply each PSF by the source signal at its
-wavelength and add the result to the relevant pixel. Finally, apply the
+First, we produce a monochromatic PSF for each wavelength sampled in the pixel
+wavelength solution. Then we multiply each PSF by the source signal at its
+wavelength and add the result to the relevant pixel. Finally, we apply the
 intra-pixel response function (IRF) to the populated focal plane.
 
 Until the IRF is applied, the sub-pixels hold samples of the light distribution,
@@ -308,14 +309,14 @@ any oversampling factor. `ExoSim` logs the fraction left out for each channel
 and warns above 1%. Raise `nzero` to keep more of the wings, at the cost of a
 larger PSF cube. Earlier versions normalised each PSF to unit sum inside the
 window, which put the truncated wings back into the core, and they used a window
-half as wide as the one described here, so that `nzero = 4` reached only :math:`2.1 F\lambda`, just short of the
-second dark ring.
+half as wide as the one described here, so that `nzero = 4` reached only
+:math:`2.1 F\lambda`, just short of the second dark ring.
 
-You may instead want to load specific PSF shapes. Do this with a dedicated
-:class:`~exosim.tasks.instrument.loadPsf.LoadPsf` task, which produces a
-hypercube where each temporal step of the focal plane has its own PSF cube. The
-native PSF format supported by `ExoSim` is the PAOS format, handled by
-:class:`~exosim.tasks.instrument.loadPsfPaos.LoadPsfPaos`. Specify it as:
+If we want to load specific PSF shapes instead, we need a dedicated
+:class:`~exosim.tasks.instrument.loadPsf.LoadPsf` task. It produces a hypercube
+where each temporal step of the focal plane has its own PSF cube. The native PSF
+format supported by `ExoSim` is the PAOS format, handled by
+:class:`~exosim.tasks.instrument.loadPsfPaos.LoadPsfPaos`, and we specify it as:
 
 .. code-block:: xml
 
@@ -389,8 +390,8 @@ wavelengths, it is better to produce a PAOS file that covers the whole band.
 
 .. note::
     For a long observation with a small low-frequency variation, keeping the
-    repeated PAOS PSF in memory can be expensive. You can store a single PSF by
-    setting `time_dependence` to False in the `psf` section:
+    repeated PAOS PSF in memory can be expensive. To store a single PSF, set
+    `time_dependence` to False in the `psf` section:
 
     .. code-block:: xml
 
@@ -412,13 +413,13 @@ Finally, the PSFs are stored in the output file.
 Adding the PSF to the focal plane
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Once the PSF cube is ready, for each temporal step of the focal plane a
-monochromatic PSF is added to the relevant pixel, multiplied by the intensity of
-the source signal at the same temporal step. This produces a dispersed image for
-a `spectrometer` or an accumulated PSF for a `photometer`. Because the focal
-plane and the source signal share the same temporal steps, any time variation in
-the source signal is carried through to the focal-plane image. The result is an
-oversampled focal plane.
+Once the PSF cube is ready, we add to the relevant pixel a monochromatic PSF,
+for each temporal step of the focal plane, multiplied by the intensity of the
+source signal at the same temporal step. This produces a dispersed image for a
+`spectrometer` or an accumulated PSF for a `photometer`. The focal plane and the
+source signal share the same temporal steps, so any time variation in the source
+signal is carried through to the focal-plane image. The result is an oversampled
+focal plane.
 
 .. _irf:
 
@@ -505,7 +506,7 @@ One alternative default task is available,
 It produces an oversampled version of the IRF, zero-padded to the size of the
 PSF, for use with the `fast_convolution` method.
 
-You can also supply your own task and parameters. Note that the IRF kernel is
+We can also supply our own task and parameters. Note that the IRF kernel is
 expected to sum to :math:`\mathrm{osf}^2`, the number of sub-pixels in a pixel,
 so that the convolution conserves the flux per pixel. Here is an example IRF:
 
@@ -528,9 +529,9 @@ so that the convolution conserves the flux per pixel. Here is an example IRF:
 Apply the IRF
 ^^^^^^^^^^^^^
 
-Once the pixel response function is ready, it is applied with
-:class:`~exosim.tasks.instrument.apply_intra_pixel_response_function.ApplyIntraPixelResponseFunction`,
-which convolves the focal plane with the IRF.
+Once the pixel response function is ready, the
+:class:`~exosim.tasks.instrument.apply_intra_pixel_response_function.ApplyIntraPixelResponseFunction`
+task applies it, by convolving the focal plane with the IRF.
 
 The source focal plane is now complete.
 
@@ -542,7 +543,7 @@ The source focal plane is now complete.
     used, because without the IRF the sub-pixels would hold samples of the PSF,
     not pixel signals.
 
-You can choose the convolution method:
+The user can choose the convolution method:
 
 .. code-block:: xml
 
@@ -586,8 +587,8 @@ improves with the oversampling factor, and so the result depends on it: the
 brightest pixel converges within a few per cent only at an oversampling of 3 to
 5, and the source can only sit on whole sub-pixels.
 
-The PRF does the pixel integral once, accurately, and then uses it
-where it is needed. The *pixel response function* (PRF) is the signal collected
+The PRF does the pixel integral once, accurately, and then uses it where it is
+needed. The *pixel response function* (PRF) is the signal collected
 by a pixel whose centre is at a given offset from a point source:
 
 .. math::
@@ -658,9 +659,10 @@ which moves the plane by whole sub-pixels.
 
 The PRF does not need more computing time in practice. The table build costs
 about one second per channel for typical PAOS PSFs, and it is paid once thanks
-to the cache; the deposit is fast, and the memory does not grow with the
+to the cache. The deposit is fast, and the memory does not grow with the
 oversampling factor, unlike the PSF cube of the sampled population, whose size
 grows with the square of the factor.
+
 When the focal plane is written to an output file, the PRF population also
 stores there, once per channel, the PSF cube of the sampled population (the
 ``psf`` group), because the instrument line shapes of the sub-exposures are read
@@ -674,7 +676,7 @@ right steps for either population: the PRF needs the path radiances rescaled
 rescaled to the sub-columns.
 
 .. caution::
-    The PRF does not support yet time-dependent PSFs
+    The PRF does not support time-dependent PSFs yet
     (:class:`~exosim.tasks.instrument.loadPsfPaosTimeInterp.LoadPsfPaosTimeInterp`),
     custom PSF tasks or custom `irf_task` kernels. With ``<population>prf``
     set explicitly these raise an error; with the key absent `ExoSim` uses the
@@ -697,11 +699,11 @@ This uses the
 task, which adds the foreground contributions stored in the `path` attribute to
 the foreground focal plane stored in `frg_focal_plane`.
 
-If a `path` element sits before a slit, its signal is dispersed: the
-contribution is convolved with a kernel as wide as the slit (in pixels) and then
-added to the full array. If the slit width at the focal plane is :math:`L`
-pixels and the spectral resolving power at some :math:`\lambda_0` is
-:math:`R(\lambda_0)`, the detector receives diffuse radiation over the
+If a `path` element sits before a slit, its signal is dispersed. The
+contribution is convolved with a kernel as wide as the slit (in pixels), and then
+added to the full array. Let :math:`L` be the slit width at the focal plane in
+pixels, and :math:`R(\lambda_0)` the spectral resolving power at some
+:math:`\lambda_0`. The detector then receives diffuse radiation over the
 wavelength range
 :math:`\left( \lambda_j - \frac{L \lambda_0}{4 R(\lambda_0)} \, , \, \lambda_j  + \frac{L \lambda_0}{4 R(\lambda_0)} \right)`,
 not over the full range passed by the filter. So the :math:`j`-th pixel,
@@ -735,10 +737,10 @@ If at least one optical element is marked with
         </opticalElement>
     </optical_path>
 
-then the sub-focal planes are computed. The same
+then the sub-focal planes are computed too. In this case the same
 :func:`~exosim.models.channel.Channel.populate_foreground_focal_plane` method
-also populates a `frg_sub_focal_planes` attribute: a dictionary of all the
-foreground signal contributions, singling out the ones marked
+also populates a `frg_sub_focal_planes` attribute, which is a dictionary of all
+the foreground signal contributions, singling out the ones marked
 ``isolate=True``. The sum of all the sub-focal planes equals `frg_focal_plane`.
 
-This mode lets you study the effect of a single optical surface.
+With this mode the user can study the effect of a single optical surface.

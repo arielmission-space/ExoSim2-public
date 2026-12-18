@@ -1,14 +1,165 @@
 import logging
 
 import numpy as np
-from photutils.aperture import (
-    EllipticalAperture,
-    RectangularAperture,
-    aperture_photometry,
-)
-from scipy.optimize import minimize
+from photutils.aperture import EllipticalAperture
+from scipy.optimize import brentq, minimize_scalar
 
 logger = logging.getLogger(__name__)
+
+
+def _rectangle_energy(ima, center, w, h):
+    r"""
+    Sum of the image inside a rectangle, with exact pixel overlaps.
+
+    Pixel :math:`i` covers the interval from :math:`i - 0.5` to :math:`i + 0.5`, as
+    in :mod:`photutils`. The part of a pixel inside a rectangle with sides along the
+    axes is the product of its overlaps along x and along y, so the sum is
+    :math:`\sum_{ij} o^y_i \, I_{ij} \, o^x_j`. It is computed here because the
+    `exact` method of :mod:`photutils` is an approximation for rectangles in some of
+    the versions ExoSim supports (seen in 2.3.0, with errors of about 1e-4).
+
+    Parameters
+    ----------
+    ima: :class:`~numpy.ndarray`
+        two-dimensional array
+    center: (float, float)
+        x (axis 1) and y (axis 0) position of the rectangle centre, in pixels
+    w: float
+        side along x, in pixels
+    h: float
+        side along y, in pixels
+
+    Returns
+    -------
+    float
+        sum of the image in the rectangle, in the units of the image. The part of
+        the rectangle outside the image adds nothing.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> float(_rectangle_energy(np.ones((5, 5)), (2, 2), 2.0, 1.5))
+    3.0
+    """
+
+    def overlap(n_pixels, middle, side):
+        edges = np.arange(n_pixels + 1) - 0.5
+        return np.diff(np.clip(edges, middle - side / 2, middle + side / 2))
+
+    rows = overlap(ima.shape[0], center[1], h)
+    columns = overlap(ima.shape[1], center[0], w)
+    return rows @ ima @ columns
+
+
+def _ellipse_energy(ima, center, a, b):
+    """Sum of the image inside an ellipse of semi-axes a (x) and b (y), in pixels,
+    with the exact overlaps of :mod:`photutils`; 0 if it is outside the image."""
+    mask = EllipticalAperture(center, a=a, b=b).to_mask(method="exact")
+    weighted = mask.multiply(ima)
+    return 0.0 if weighted is None else weighted.sum()
+
+
+def _check_inputs(ima, desired_ene):
+    """
+    Raises
+    ------
+    ValueError
+        if the energy is not a fraction between 0 and 1 (91% is 0.91), or the
+        image has no energy
+    """
+    if not 0 < desired_ene < 1:
+        raise ValueError(
+            f"the encircled energy must be between 0 and 1, got {desired_ene}"
+        )
+    if not ima.sum() > 0:
+        raise ValueError("the image has no energy to enclose")
+
+
+def _smallest_aperture(energy, ima, desired_ene, center):
+    """
+    Sides of the smallest aperture that holds a fraction of the energy of an image.
+
+    Many apertures hold the same energy, from long and thin to short and wide, so
+    the energy alone does not choose one. Here the two sides are written as
+    :math:`x = s \\sqrt{r}` and :math:`y = s / \\sqrt{r}`. At a fixed ratio
+    :math:`r` the energy grows with :math:`s`, so a single :math:`s` holds the
+    energy asked for, and the area is proportional to :math:`s^2`. The ratio with
+    the smallest :math:`s` is looked for on a logarithmic grid, up to sides in the
+    ratio of twice the array size, and then refined around the best point. The grid
+    is there because the pixels make more than one local minimum.
+
+    Parameters
+    ----------
+    energy: callable
+        gives the sum of the image in the aperture, from the image, the centre, the
+        side along x and the side along y (semi-axes for an ellipse)
+    ima: :class:`~numpy.ndarray`
+        two-dimensional array
+    desired_ene: float
+        fraction of the energy, between 0 and 1
+    center: (float, float)
+        x (spectral) and y (spatial) position of the aperture centre, in pixels
+
+    Returns
+    -------
+    (float, float)
+        sides along x and along y, in pixels
+    float
+        fraction of the energy in the aperture
+
+    Raises
+    ------
+    ValueError
+        if the energy is not between 0 and 1, the image is empty or the centre is
+        too far from it
+    """
+    _check_inputs(ima, desired_ene)
+    total = ima.sum()
+    size = max(ima.shape)
+    log_ratio_max = np.log(2.0 * size)
+
+    def sides(log_ratio, scale):
+        return scale * np.exp(log_ratio / 2), scale * np.exp(-log_ratio / 2)
+
+    def ene_func(log_ratio, scale):
+        x, y = sides(log_ratio, scale)
+        return energy(ima, center, x, y) / total
+
+    def scale_func(log_ratio, largest):
+        """Scale that holds the energy, infinite if it is larger than `largest`."""
+        if ene_func(log_ratio, largest) < desired_ene:
+            return np.inf
+        return brentq(
+            lambda scale: ene_func(log_ratio, scale) - desired_ene,
+            1e-6 * largest,
+            largest,
+            xtol=1e-9,
+        )
+
+    # from the compact apertures to the elongated ones, each tried only up to the
+    # best scale so far: beyond it the aperture is larger and can't be the answer
+    step = log_ratio_max / 30
+    log_ratio, scale = 0.0, scale_func(0.0, 4.0 * size)
+    if not np.isfinite(scale):
+        raise ValueError("the aperture centre is too far from the image")
+    for n in range(1, 31):
+        for candidate in (-n * step, n * step):
+            new_scale = scale_func(candidate, scale)
+            if new_scale < scale:
+                log_ratio, scale = candidate, new_scale
+
+    # one step away from the best ratio the scale is at most exp(step / 2) times
+    # larger, because that aperture contains the best one
+    largest = scale * np.exp(step / 2) * 1.001
+    res = minimize_scalar(
+        lambda ratio: scale_func(ratio, largest),
+        bounds=(log_ratio - step, log_ratio + step),
+        method="bounded",
+        options={"xatol": 1e-4},
+    )
+    if res.fun < scale:
+        log_ratio, scale = res.x, res.fun
+    return sides(log_ratio, scale), ene_func(log_ratio, scale)
 
 
 def find_rectangular_aperture(
@@ -16,7 +167,7 @@ def find_rectangular_aperture(
 ):
     """
     Estimates the smallest rectangular aperture to collect the desired Encircled Energy from a PSF.
-    It uses :func:`photutils.aperture.aperture_photometry`.
+    The energy is computed with exact pixel overlaps.
 
     Parameters
     ----------
@@ -28,18 +179,24 @@ def find_rectangular_aperture(
         spectral and spatial coordinates of the aperture center in pixels.
         If None the center of the array is used. Default is `None`
     start_h: int
-        starting aperture height
+        not used any more: the search does not depend on a starting point
     start_w: int
-        starting aperture width
+        not used any more, as `start_h`
 
     Returns
     -------
     (float, float)
-        sizes of the rectangular aperture (h,w)
+        sizes of the rectangular aperture (h,w): the height is along the spatial
+        direction (array axis 0), the width along the spectral one (axis 1)
     float
         number of pixels in the aperture
     float
         encircled energy collected by the aperture
+
+    Raises
+    ------
+    ValueError
+        if the desired energy is not between 0 and 1, or the image is empty
 
     Example
     --------
@@ -55,7 +212,7 @@ def find_rectangular_aperture(
     >>> size, area, ene = find_rectangular_aperture(img, 0.85)
     >>> positions = [(img.shape[1] // 2, img.shape[0] // 2)]
     >>> aperture = photutils.aperture.RectangularAperture(
-    ...     positions, size[0], size[1]
+    ...     positions, w=size[1], h=size[0]
     ... )
     >>>
     >>> plt.imshow(img)
@@ -71,36 +228,14 @@ def find_rectangular_aperture(
 
     center = center if center else (ima.shape[1] / 2, ima.shape[0] / 2)
 
-    def ene_func(center, h, w, ima):
-        aper = RectangularAperture(center, h=h, w=w)
-        phot_ = aperture_photometry(ima, aper)
-        phot = phot_["aperture_sum"].data[0]
-        return phot / ima.sum()
-
-    def ene_fit(pos, center, ima, desired_ene):
-        ene = ene_func(center, pos[0], pos[1], ima)
-        return np.abs(ene - desired_ene)
-
-    start_h_ = start_h if start_h else 2.0
-    start_w_ = start_w if start_w else 2.0
-
-    res = minimize(
-        ene_fit,
-        x0=np.array([float(start_h_), float(start_w_)]),
-        args=(center, ima, desired_ene),
-        method="Nelder-Mead",
-        tol=1.0e-6,
-    )
-
-    h = res.x[0]
-    w = res.x[1]
-    return (w, h), h * w, ene_func(center, h, w, ima)
+    (w, h), ene = _smallest_aperture(_rectangle_energy, ima, desired_ene, center)
+    return (h, w), h * w, ene
 
 
 def find_elliptical_aperture(ima, desired_ene, center=None):
     """
     Estimates the smallest elliptical aperture to collect the desired Encircled Energy from a PSF.
-    It uses :func:`photutils.aperture.aperture_photometry`.
+    It uses the apertures of :mod:`photutils`, with exact pixel overlaps.
 
     Parameters
     ----------
@@ -121,6 +256,11 @@ def find_elliptical_aperture(ima, desired_ene, center=None):
         area of the aperture in pixels, :math:`\\pi a b`
     float
         encircled energy collected by the aperture
+
+    Raises
+    ------
+    ValueError
+        if the desired energy is not between 0 and 1, or the image is empty
 
     Example
     --------
@@ -153,41 +293,22 @@ def find_elliptical_aperture(ima, desired_ene, center=None):
     """
     center = center if center else (ima.shape[1] / 2, ima.shape[0] / 2)
 
-    def ene_func(center, a, b, ima):
-        aper = EllipticalAperture(center, a=a, b=b)
-        phot_ = aperture_photometry(ima, aper)
-        phot = phot_["aperture_sum"].data[0]
-        return phot / ima.sum()
-
-    def ene_fit(pos, center, ima, desired_ene):
-        ene = ene_func(center, pos[0], pos[1], ima)
-        return np.abs(ene - desired_ene)
-
-    res = minimize(
-        ene_fit,
-        x0=np.array([1, 1]),
-        args=(center, ima, desired_ene),
-        method="Nelder-Mead",
-        tol=1.0e-6,
-    )
-
-    a = res.x[0]
-    b = res.x[1]
-    return (a, b), np.pi * a * b, ene_func(center, a, b, ima)
+    (a, b), ene = _smallest_aperture(_ellipse_energy, ima, desired_ene, center)
+    return (a, b), np.pi * a * b, ene
 
 
 def find_bin_aperture(ima, desired_ene, spatial_with, center=None):
     """
     Estimates the smallest rectangular aperture for spectral bin of already fixed spatial size
-    to collect the desired Encircled Energy from a PSF.
-    It uses :func:`photutils.aperture.aperture_photometry`.
+    to collect the desired Encircled Energy from a PSF. The energy is a fraction of
+    that of the bin, the columns of the array inside its spectral size.
 
     Parameters
     ----------
     ima: :class:`~numpy.ndarray`
         two-dimensional array.
     spatial_with: float
-        fixed bin spatial size
+        fixed size of the bin along the spectral direction, in pixels
     desired_ene: float
         desired Encircled Energy
     center: (float, float)
@@ -197,37 +318,46 @@ def find_bin_aperture(ima, desired_ene, spatial_with, center=None):
     Returns
     -------
     float
-        spectral size of the rectangular aperture
+        size of the rectangular aperture along the spatial direction
     float
         number of pixels in the aperture
     float
         encircled energy collected by the aperture
+
+    Raises
+    ------
+    ValueError
+        if the desired energy is not between 0 and 1, or the image or the bin is
+        empty
+
+    Example
+    --------
+    >>> import numpy as np
+    >>> ima = np.zeros((20, 8))
+    >>> ima[6:14, 4] = 1.0
+    >>> h, area, ene = find_bin_aperture(
+    ...     ima, 0.5, 1.0, center=(4, 9.5)
+    ... )
+    >>> round(float(h), 6), round(float(ene), 6)
+    (4.0, 0.5)
     """
     center = center if center else (ima.shape[1] / 2, ima.shape[0] / 2)
 
-    def ene_func(center, h, w, psf):
-        aper = RectangularAperture(center, h=h, w=w)
-        phot_ = aperture_photometry(psf, aper)
-        phot = phot_["aperture_sum"].data[0]
+    _check_inputs(ima, desired_ene)
+    # tall enough to hold the whole column for any centre in the array
+    full = 4.0 * max(ima.shape)
 
-        aper_full = RectangularAperture(center, h=psf.shape[1], w=w)
-        phot_ = aperture_photometry(psf, aper_full)
-        phot_full = phot_["aperture_sum"].data[0]
+    def column_energy(h):
+        return _rectangle_energy(ima, center, spatial_with, h)
 
-        return phot / phot_full
+    total = column_energy(full)
+    if not total > 0:
+        raise ValueError("the spectral bin has no energy to enclose")
 
-    def ene_fit(pos, spatial_with, center, ima, desired_ene):
-        h = pos[0]
-        ene = ene_func(center, h, spatial_with, ima)
-        return np.abs(ene - desired_ene)
-
-    res = minimize(
-        ene_fit,
-        x0=np.array([2.0]),
-        args=(spatial_with, center, ima, desired_ene),
-        method="Nelder-Mead",
-        tol=1.0e-6,
+    h = brentq(
+        lambda height: column_energy(height) / total - desired_ene,
+        1e-6,
+        full,
+        xtol=1e-9,
     )
-
-    h = res.x[0]
-    return h, h * spatial_with, ene_func(center, h, spatial_with, ima)
+    return h, h * spatial_with, column_energy(h) / total

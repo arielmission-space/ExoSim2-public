@@ -8,11 +8,11 @@ The :class:`~exosim.tools.quantumEfficiencyMap.QuantumEfficiencyMap` tool create
 quantum-efficiency (QE) variation maps for use in `ExoSim` (see :ref:`qe_map`).
 
 The tool assumes that the pixel QE is normally distributed around the median
-value, which comes from the :ref:`responsivity`, and it needs the standard
+value, which comes from the :ref:`responsivity`, so it needs the standard
 deviation of that distribution as input. It then randomises the QE of each pixel
 accordingly.
 
-Set the standard deviation in the tool input parameters:
+The standard deviation is set in the tool input parameters:
 
 .. code-block:: xml
 
@@ -51,9 +51,9 @@ with the QE normalisation distributed as:
     :width: 500
     :align: center
 
-The tool can also model QE degradation over time. Given the amplitude of the
-degradation and its time scale, it draws a randomised ageing factor for each
-pixel and interpolates the QE map in time so that the detector ages accordingly:
+The tool can also model the QE degradation over time. Given the amplitude of the
+degradation and its time scale, it draws a randomised ageing factor for each pixel
+and interpolates the QE map in time, so that the detector ages accordingly:
 
 .. code-block:: xml
 

@@ -6,8 +6,8 @@ Timing model
 
 The timing model computes the timing parameters that set how the detector is
 operated and how much of the observation is spent collecting light. These
-parameters feed straight into the noise calculations, so getting them right
-matters for the performance estimate:
+parameters go straight into the noise calculations, so they need to be right for
+the performance estimate to be right. They are:
 
 - saturation time,
 - integration time,
@@ -22,7 +22,7 @@ Saturation time
 The saturation time is the longest exposure the detector can take before a pixel
 fills up. The default task
 :class:`~exosim.tasks.radiometric.saturation_channel.SaturationChannel` computes
-it, delegating the calculation to
+it, and it leaves the calculation to
 :class:`~exosim.tasks.radiometric.compute_saturation.ComputeSaturation`:
 
 .. math::
@@ -38,10 +38,11 @@ where:
 - :math:`S_{\mathrm{max}}` is the highest signal rate found anywhere in the
   focal plane.
 
-The task combines the source and foreground signals, scans the whole focal plane
-for the maximum and minimum signal levels, and applies the formula above.
+The task combines the source and the foreground signals, scans the whole focal
+plane for the maximum and the minimum signal levels, and applies the formula
+above.
 
-Set the well depth and the fraction in the configuration:
+The well depth and the fraction are set in the configuration:
 
 .. code-block:: xml
 
@@ -65,7 +66,7 @@ The task can also be run from a script:
         input_file=focal_plane_file
     )
 
-To customise it, subclass
+To customise it, we can subclass
 :class:`~exosim.tasks.radiometric.saturation_channel.SaturationChannel` and
 override its methods.
 
@@ -74,15 +75,15 @@ Integration time
 
 The task
 :class:`~exosim.tasks.radiometric.compute_integration_time.ComputeIntegrationTime`
-sets the integration time actually used for the observation. The default
-implementation takes the shortest saturation time across all the spectral bins,
-so that no bin saturates:
+sets the integration time that is actually used for the observation. The default
+implementation takes the shortest saturation time among all the spectral bins, so
+that no bin saturates:
 
 .. math::
 
     t_{\mathrm{integration}} = \min(t_{\mathrm{sat}, i})
 
-where :math:`t_{\mathrm{sat}, i}` is the saturation time for spectral bin
+where :math:`t_{\mathrm{sat}, i}` is the saturation time of the spectral bin
 :math:`i`. It is computed automatically from the saturation analysis.
 
 Duty cycle and observation efficiency
@@ -105,8 +106,8 @@ reads it from the configuration file:
 If it is not specified, the observation efficiency is set to 1.0, that is 100%
 efficiency.
 
-To compute it differently, write a custom task that inherits from
-:class:`~exosim.tasks.radiometric.compute_observation_efficiency.ComputeObservationEfficiency`
+To compute it differently, the user can write a custom task that inherits from
+:class:`~exosim.tasks.radiometric.compute_observation_efficiency.ComputeObservationEfficiency`,
 and point to it in the XML configuration:
 
 .. code-block:: xml
@@ -122,15 +123,15 @@ Dead-time-based efficiency
 
 `ExoSim` also ships a built-in alternative,
 :class:`~exosim.tasks.radiometric.compute_observation_efficiency_from_dead_time.ComputeObservationEfficiencyFromDeadTime`,
-which derives the efficiency from the detector dead time. It is more accurate for
-detectors with a significant readout overhead:
+which derives the efficiency from the detector dead time. This is more accurate
+for detectors with a significant readout overhead:
 
 .. math::
 
     \eta = \frac{t_{\mathrm{int}}}{t_{\mathrm{int}} + t_{\mathrm{dead}}}
 
 where :math:`t_{\mathrm{int}}` is the integration time and :math:`t_{\mathrm{dead}}`
-is the detector dead time. Specify the dead time in the configuration:
+is the detector dead time. The dead time is specified in the configuration:
 
 .. code-block:: xml
 
@@ -143,15 +144,15 @@ is the detector dead time. Specify the dead time in the configuration:
         </radiometric>
     </channel>
 
-Because the dead time is fixed, a longer integration time makes it weigh
-proportionally less, so the observing efficiency grows with the integration
+Note that the dead time is fixed, so a longer integration time makes it weigh
+proportionally less, and the observing efficiency grows with the integration
 time.
 
 Frame time
 ----------
 
-The frame time is the total time per detector frame, integration time plus
-readout overheads. It is computed automatically in
+The frame time is the total time of a detector frame, that is the integration
+time plus the readout overheads. It is computed automatically in
 :func:`~exosim.tasks.radiometric.utils.compute_saturation.compute_saturation`
 from the integration time and the duty cycle:
 

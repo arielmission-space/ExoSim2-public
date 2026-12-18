@@ -16,7 +16,7 @@
 
 ## Introduction <a name="introduction"></a>
 
-ExoSim 2 is the next generation of the Exoplanet Observation Simulator [ExoSim](https://github.com/ExoSim/ExoSimPublic) tailored for spectro-photometric observations of transiting exoplanets from space, ground, and sub-orbital platforms. This software is a complete rewrite implemented in Python 3, embracing object-oriented design principles, which allow users to replace each component with their functions when required.
+ExoSim 2 is the next generation of the Exoplanet Observation Simulator [ExoSim](https://github.com/ExoSim/ExoSimPublic) made for spectro-photometric observations of transiting exoplanets from space, ground and sub-orbital platforms. It is a complete rewrite in Python 3 with an object-oriented design, so users can replace each component with their own functions when required.
 
 
 ## Table of contents
@@ -48,7 +48,7 @@ ExoSim 2 is available on PyPI and can be installed via pip as
 
 ExoSim 2 is compatible (tested) with Python 3.12 and 3.13
 
-To install from source, clone the [repository](https://github.com/arielmission-space/ExoSim2-public/) and move inside the directory.
+To install from source, clone the [repository](https://github.com/arielmission-space/ExoSim2-public/) and move into the directory.
 
 Then use `pip` as
 
@@ -58,7 +58,7 @@ Then use `pip` as
 #### Test your installation <a name="test-your-installation"></a>
 
 
-If you have installed ExoSim from source code, to test your ExoSim 2 installation simply run from the main ExoSim 2 folder:
+To test an installation made from source code, simply run these commands from the main ExoSim 2 folder:
 
     uv sync --dev
     uv run pytest tests
@@ -87,7 +87,7 @@ To build the html documentation, move into the `docs` directory and run
 
     make html
 
-The documentation will be produced into the `build/html` directory inside `docs`.
+The documentation is written in the `build/html` directory inside `docs`.
 Open `index.html` to read the documentation.
 
 ### Build the pdf documentation  <a name="build-the-pdf-documentation"></a>
@@ -96,14 +96,14 @@ To build the pdf, move into the `docs` directory and run
 
     make latexpdf
 
-The documentation will be produced into the `build/latex` directory inside `docs`.
+The documentation is written in the `build/latex` directory inside `docs`.
 Open `exosim2.pdf` to read the documentation.
 
-Here is reported the use of `pdflatex`, if have another compiler for LaTex, please refer to [sphinx documentation](https://www.sphinx-doc.org/en/master/usage/configuration.html#latex-options).
+Here we use `pdflatex`. If you have another compiler for LaTeX, please refer to [sphinx documentation](https://www.sphinx-doc.org/en/master/usage/configuration.html#latex-options).
 
 ## Agentic support for AI assistants
 
-ExoSim 2 includes repository-local guidance for LLM and coding-agent tools. These files help assistants answer questions, choose the correct pipeline, and set up parameters from local evidence instead of guessing scientific defaults.
+ExoSim 2 includes repository-local guidance for LLM and coding-agent tools. These files help assistants to answer questions, choose the correct pipeline and set up the parameters from the local evidence, instead of guessing scientific defaults.
 
 The support includes:
 
@@ -116,17 +116,11 @@ The rendered documentation page is `docs/source/agentic_support.rst`.
 
 ### MCP server integration
 
-ExoSim 2 provides an optional Model Context Protocol (MCP) server that lets an MCP-compatible AI client interact with ExoSim in a controlled way:
+ExoSim 2 provides an optional Model Context Protocol (MCP) server that lets an MCP-compatible AI client interact with ExoSim in a controlled way. Through it, the client can ask questions about ExoSim and get answers from its documentation and source code instead of guessing, validate configuration files, run simulation pipelines, inspect output files and get customisation guidance.
 
-- Ask questions grounded in ExoSim documentation and source code (not guessing)
-- Validate configuration files
-- Run simulation pipelines
-- Inspect output files
-- Get customisation guidance
+Note that the MCP server is only a wrapper around the existing ExoSim APIs, made for AI tools. It does not add new scientific features to ExoSim.
 
-The MCP server is a wrapper around existing ExoSim APIs for AI tools. It does not add new scientific features to ExoSim.
-
-Install with (the wheel ships the documentation, examples and reference configurations the server answers from, so no checkout is needed):
+To install it we don't need a checkout, because the wheel already ships the documentation, examples and reference configurations the server answers from:
 
     pip install "exosim[mcp]"
 
@@ -134,7 +128,7 @@ Start the server:
 
     exosim-mcp
 
-With execution enabled the server runs ExoSim recipes and configuration-referenced Python tasks on your machine; use `exosim-mcp --no-exec` for a question-and-validation-only server. The HTTP/SSE transports (`--transport http|sse`) have no authentication and bind to `127.0.0.1` by default. Semantic search is optional: `pip install "exosim[mcp,mcp-embeddings]"` and `EXOSIM_MCP_RETRIEVAL=hybrid`.
+With execution enabled, the server runs ExoSim recipes and configuration-referenced Python tasks on your machine. If you only want a server that answers questions and validates configurations, use `exosim-mcp --no-exec`. The HTTP/SSE transports (`--transport http|sse`) have no authentication and bind to `127.0.0.1` by default. Semantic search is optional: `pip install "exosim[mcp,mcp-embeddings]"` and `EXOSIM_MCP_RETRIEVAL=hybrid`.
 
 See `docs/source/user/mcp.rst` for client setup, the available tools, the safety model and the known limits.
 

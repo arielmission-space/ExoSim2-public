@@ -53,28 +53,29 @@ The package `examples` directory contains a user-defined foreground:
     </foregrounds>
 
 Here `ExoSim` finds a foreground called `earthsky` and loads it with the
-:class:`~exosim.tasks.task.Task` named in `task_model`. The default task,
-:class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement`, loads an
-optical element from a data file. An optical element is defined by its radiance
-and its efficiency as functions of wavelength, so the task reads three columns
-from `datafile`, identified by the keys in the `.xml` description: `Wavelength`
+:class:`~exosim.tasks.task.Task` named in `task_model`. The default task is
+:class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement`, and it loads
+an optical element from a data file. Since an optical element is defined by its
+radiance and its efficiency as functions of wavelength, the task reads three
+columns from `datafile`, identified by the keys in the `.xml` description: `Wavelength`
 for the wavelength, `Radiance` for the radiance, and `Transmission` for the
 efficiency.
 
-You can write a custom :class:`~exosim.tasks.task.Task` to load or estimate the
-foreground differently. Write a new class that inherits from the default
+The user can write a custom :class:`~exosim.tasks.task.Task` to load or estimate
+the foreground differently. To do it, write a new class that inherits from the
+default
 :class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement`, and point
-the `task_model` key at the Python file that contains it. You only need to
+the `task_model` key at the Python file that contains it. It is enough to
 override the `model` method. As described in the
 :class:`~exosim.tasks.load.load_optical_element.LoadOpticalElement`
 documentation, `model` must return a :class:`~exosim.models.signal.Radiance`
 (the foreground radiance) and a :class:`~exosim.models.signal.Dimensionless`
 (the foreground transmission). Both must be binned to the :ref:`wavelength grid`
-and the :ref:`temporal grid`; the
+and the :ref:`temporal grid`, and the
 :func:`~exosim.models.signal.Signal.spectral_rebin` and
 :func:`~exosim.models.signal.Signal.temporal_rebin` methods of
 :class:`~exosim.models.signal.Signal` can do this for you. See :ref:`Custom
-Tasks` for more on customizing tasks.
+Tasks` for more on customising tasks.
 
 .. caution::
     If you omit the `task_model` keyword from an optical-element description,
@@ -100,7 +101,7 @@ using the zodiacal model of Kelsall et al. (1998):
 where :math:`BB(\lambda, T)` is the Planck black-body law and :math:`A` is the
 fitted coefficient.
 
-You can either set the coefficient explicitly,
+We can either set the coefficient explicitly,
 
 .. code-block:: xml
 
@@ -137,10 +138,10 @@ a :class:`~exosim.models.signal.Radiance` object, and a transmission, in a
 
 When several foregrounds are listed,
 :class:`~exosim.tasks.parse.parsePath.ParsePath` keeps them in the order they
-appear in the `.xml` file and propagates the light from top to bottom: the
+appear in the `.xml` file and propagates the light from top to bottom. The
 radiance of the first element is multiplied by the transmission of the second,
-then the radiance of the second is added; that result is multiplied by the
-transmission of the third, and the radiance of the third is added; and so on.
+then the radiance of the second is added. That result is multiplied by the
+transmission of the third, and the radiance of the third is added, and so on.
 The final transmission is the product of all the individual transmissions. The
 result is a single radiance (still in :math:`W/m^2/\mu m/sr`, still a
 :class:`~exosim.models.signal.Radiance`) and a single transmission, together
@@ -189,5 +190,6 @@ as:
 The `group_name` keyword stores the contributions in a dedicated group called
 `foregrounds`.
 
-The `for_contrib` element is then propagated through the telescope: `ExoSim 2`
-treats it as the first optical element of the telescope optical chain.
+The `for_contrib` element is then propagated through the telescope, where
+`ExoSim 2` treats it as the first optical element of the telescope optical
+chain.

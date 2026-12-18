@@ -7,14 +7,14 @@ Multiaccum
 .. warning::
     Multiaccum factors are not validated yet.
 
-While the detector collects light, the pixels fill with electrons. Over time the
-number of electrons grows until the pixel saturates, and this saturation ramp
+While the detector collects light, the pixels fill with electrons. The number of
+electrons grows with time until the pixel saturates, and this saturation ramp
 carries the information about the incoming flux.
 
-Different ways of fitting the ramp produce different noise. The analysis was done
-in `Rauscher and Fox et al. 2007
+Note that different ways of fitting the ramp produce different noise. This was
+analysed in `Rauscher and Fox et al. 2007
 <http://iopscience.iop.org/article/10.1086/520887/pdf>`_, which defined the
-MULTIACCUM equation. The equation was later corrected in `Robberto 2009
+MULTIACCUM equation. The equation was corrected later in `Robberto 2009
 <https://www.stsci.edu/files/live/sites/www/files/home/jwst/documentation/technical-documents/_documents/JWST-STScI-001853.pdf>`_
 and is also reported in `Batalha et al. 2017
 <https://doi.org/10.1088/1538-3873/aa65b0>`_.
@@ -25,8 +25,8 @@ and is also reported in `Batalha et al. 2017
 
 The figure, from Rauscher and Fox et al. 2007, shows the detector readout under
 MULTIACCUM sampling. The detector is read out at a constant cadence :math:`t_f`,
-but not every read frame is kept. The saved frames are averaged, giving one
-averaged group every :math:`t_g` seconds.
+but not every read frame is kept. The frames that are saved get averaged, so we
+have one averaged group every :math:`t_g` seconds.
 
 The resulting total noise, as reported in Batalha et al. 2017, is
 
@@ -38,11 +38,11 @@ where :math:`m` is the number of frames per group, :math:`n` is the number of
 groups, :math:`\sigma_{read}` is the read noise and :math:`S` is the incoming
 photon flux.
 
-In short, different fitting patterns scale the read noise and the photon noise by
-different amounts. `ExoSim` captures this with two gain factors, one for each.
-The radiometric model multiplies variances of rates, not of counts, so the photon
-term is divided by the exposure time :math:`(n-1)t_g` and both gains are pure
-numbers:
+So different fitting patterns scale the read noise and the photon noise by
+different amounts, and `ExoSim` takes this into account with two gain factors,
+one for each noise. The radiometric model multiplies variances of rates, not of
+counts, so the photon term is divided by the exposure time :math:`(n-1)t_g` and
+both gains are pure numbers:
 
 .. math::
     gain_{read} = \frac{12(n-1)}{mn(n+1)}
@@ -58,7 +58,7 @@ against Robberto 2009 yet. For single-frame groups (:math:`m=1`) the term is zer
 
 The factors are estimated by
 :class:`~exosim.tasks.radiometric.multiaccum.Multiaccum`. To enable the option,
-specify the parameters in the ``xml`` file:
+the parameters need to be specified in the ``xml`` file:
 
 .. code-block:: xml
 
@@ -74,7 +74,7 @@ specify the parameters in the ``xml`` file:
         </radiometric>
     </channel>
 
-The gain factors are then estimated as
+Then the gain factors are estimated with
 
 .. code-block:: python
 

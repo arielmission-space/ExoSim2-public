@@ -8,8 +8,8 @@ Pixel non-linearity and saturation
 Pixel non-linearity
 ===================
 
-A detector does not respond linearly to incoming light. This non-linearity can
-be modelled as a function of the pixel value.
+A detector does not respond linearly to incoming light. We can model this
+non-linearity as a function of the pixel value.
 
 .. image:: ../tools/_static/detector_linearity.png
     :align: center
@@ -26,11 +26,12 @@ generated per unit time and :math:`t` the elapsed time.
 
 The non-linearity is applied by the
 :class:`~exosim.tasks.detector.applyPixelsNonLinearity.ApplyPixelsNonLinearity`
-task, which needs a map of polynomial coefficients per pixel. Load the map with
-:class:`~exosim.tasks.detector.loadPixelsNonLinearityMap.LoadPixelsNonLinearityMap`
-and name the file in your configuration. As usual, the default task can be
-replaced with a custom one. In this example the `pnl_map.h5` file is produced
-with one of the methods in :ref:`pixel_non_linearity`.
+task, which needs a map with the polynomial coefficients of each pixel. The map is
+loaded by
+:class:`~exosim.tasks.detector.loadPixelsNonLinearityMap.LoadPixelsNonLinearityMap`,
+and the file is named in the configuration. As usual, the default task can be
+replaced with a custom one. In this example the `pnl_map.h5` file is produced with
+one of the methods in :ref:`pixel_non_linearity`.
 
 .. code-block:: xml
 
@@ -67,10 +68,10 @@ Saturation
 After the non-linear correction, a pixel may reach its saturation point, or
 full-well capacity. The
 :class:`~exosim.tasks.detector.applySimpleSaturation.ApplySimpleSaturation` task
-handles this: it clips every pixel above the full-well capacity to the maximum
-allowed count.
+takes care of this, clipping every pixel above the full-well capacity to the
+maximum allowed count.
 
-It needs the full-well capacity:
+The task needs the full-well capacity:
 
 .. code-block:: xml
 

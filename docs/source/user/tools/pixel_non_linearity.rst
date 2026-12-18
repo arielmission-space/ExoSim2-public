@@ -5,8 +5,8 @@ Pixel non-linearity
 ===================
 
 This tool produces the pixel non-linearity coefficients that `ExoSim` needs as
-input, starting either from physical assumptions or from the non-linearity
-correction that is measured in the lab.
+input. It can start either from physical assumptions or from the non-linearity
+correction measured in the lab.
 
 The detector non-linearity is usually written as a polynomial,
 
@@ -24,7 +24,7 @@ From physical assumptions
 The :class:`~exosim.tools.pixels_non_linearity.PixelsNonLinearity` tool derives
 the :math:`a_i` coefficients from a simple physical model of the pixel.
 
-Treating the pixel as a capacitor, the collected charge is
+If we treat the pixel as a capacitor, the collected charge is
 
 .. math::
     Q_{det} = \phi \tau \cdot \left(1 - e^{-Q/\phi \tau}\right)
@@ -33,7 +33,7 @@ where :math:`\tau` is the capacitor time constant, so the product
 :math:`\phi \tau` is constant, and :math:`Q = \phi t` is the response of an ideal
 linear detector.
 
-The pixel is taken to be saturated when the charge at the well depth,
+We take the pixel to be saturated when the charge at the well depth,
 :math:`Q_{det, \, wd}`, falls 5% short of the ideal well depth :math:`Q_{wd}`:
 
 .. math::
@@ -98,7 +98,7 @@ With this example, the expected non-linearity shape is:
 
 No two pixels are identical, so the tool also produces a map with a set of
 coefficients per pixel. Each coefficient is drawn from a normal distribution
-around its mean value, with the standard deviation given in the configuration; if
+around its mean value, with the standard deviation given in the configuration. If
 no standard deviation is given, the coefficients are held constant.
 
 .. code-block:: xml
@@ -111,8 +111,8 @@ no standard deviation is given, the coefficients are held constant.
         </detector>
     </channel>
 
-Here the detector sizes and the coefficient spread have been added to the
-configuration, giving:
+Here we added the detector sizes and the coefficient spread to the
+configuration, and we get:
 
 .. image:: _static/detector_linearity_map.png
     :align: center
@@ -124,7 +124,7 @@ The output is a map of :math:`a_i` coefficients per pixel, which feeds
 From measured correction coefficients
 -------------------------------------
 
-Write the non-linearity model as
+Let's write the non-linearity model as
 
 .. math::
     Q_{det} = Q \bigtriangleup (1 + \sum_i a_i \cdot Q^i)
@@ -133,7 +133,7 @@ where :math:`\bigtriangleup` is the operator that relates :math:`Q_{det}` to
 :math:`Q`, and its meaning depends on how the coefficients :math:`a_i` are
 defined.
 
-In practice it is the inverse relation that is measured, since its coefficients
+In practice it is the inverse relation that is measured, because its coefficients
 can be found empirically:
 
 .. math::
@@ -141,7 +141,7 @@ can be found empirically:
 
 where :math:`\bigtriangledown` is the inverse of :math:`\bigtriangleup`.
 Depending on how the non-linearity was estimated, this operator is either a
-division (:math:`\div`) or a multiplication (:math:`\times`); if it is not
+division (:math:`\div`) or a multiplication (:math:`\times`). If it is not
 specified, a division is assumed.
 
 The
@@ -149,11 +149,11 @@ The
 tool converts the measured correction coefficients :math:`b_i` into the
 :math:`a_i` coefficients that `ExoSim` uses.
 
-List the :math:`b_i` coefficients in the configuration with the ``pnl_coeff``
-keyword, in alphabetical order: ``pnl_coeff_a`` for :math:`b_1`, ``pnl_coeff_b``
-for :math:`b_2`, ``pnl_coeff_c`` for :math:`b_3`, and so on. Any number of
-coefficients can be listed and they are parsed automatically. Note that with this
-notation :math:`b_1` is not forced to be unity.
+The :math:`b_i` coefficients are listed in the configuration with the
+``pnl_coeff`` keyword, in alphabetical order: ``pnl_coeff_a`` for :math:`b_1`,
+``pnl_coeff_b`` for :math:`b_2`, ``pnl_coeff_c`` for :math:`b_3`, and so on. Any
+number of coefficients can be listed, and they are parsed automatically. Note that
+with this notation :math:`b_1` is not forced to be unity.
 
 .. code-block:: xml
 
@@ -179,7 +179,7 @@ The tool retrieves the :math:`a_i` coefficients for a 4th-order polynomial,
 .. math::
     Q_{det} = Q \cdot (a_1 + a_2 \cdot Q + a_3 \cdot Q^2 + a_4 \cdot Q^3 + a_5 \cdot Q^4)
 
-giving the expected non-linearity shape:
+which gives the expected non-linearity shape:
 
 .. image:: _static/detector_linearity_wfc3.png
     :align: center

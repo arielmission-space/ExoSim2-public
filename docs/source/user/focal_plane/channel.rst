@@ -4,7 +4,7 @@
 Channel
 =======
 
-Recall the road to the focal plane from :ref:`Focal plane creation`: after
+Let's recall the road to the focal plane from :ref:`Focal plane creation`. After
 parsing the sources, the foregrounds and the common optics, the simulation moves
 inside each channel.
 
@@ -41,9 +41,9 @@ to store the products.
 Optical path
 ------------
 
-The first thing to do with a channel is parse its optical path, as shown in
-:ref:`channel optical path`. The channel optical path is described under the
-channel section of the `.xml` configuration file:
+The first thing to do with a channel is to parse its optical path, as shown in
+:ref:`channel optical path`. The path is described under the channel section of
+the `.xml` configuration file:
 
 .. code-block:: xml
 
@@ -68,19 +68,19 @@ step has run:
 
 This parses the channel-specific optical path and attaches it after the common
 optical path stored in `common_path`.
-:meth:`~exosim.models.channel.Channel.parse_path` populates the `path`
+The method :meth:`~exosim.models.channel.Channel.parse_path` populates the `path`
 attribute. The resulting transmission and radiances are datacubes with the
 shape of the :ref:`wavelength grid` by the :ref:`temporal grid`, wrapped in
-:class:`~exosim.models.signal.Signal` objects (see :ref:`signal`). This format
-allows wavelength- and time-dependent contributions.
+:class:`~exosim.models.signal.Signal` objects (see :ref:`signal`), so the
+contributions can depend on both wavelength and time.
 
 .. _responsivity:
 
 Estimate responsivity
 ---------------------
 
-The channel responsivity is derived from the detector quantum efficiency (QE).
-It is defined under the channel section of the `.xml` configuration file:
+The channel responsivity comes from the detector quantum efficiency (QE), which
+is defined under the channel section of the `.xml` configuration file:
 
 .. code-block:: xml
 
@@ -93,10 +93,10 @@ It is defined under the channel section of the `.xml` configuration file:
 
     </channel>
 
-As described in :ref:`user foreground` and :ref:`optical element`, the
-`responsivity_task` key names a customisable task that estimates the detector
-responsivity, typically by loading the quantum efficiency and converting it. See
-:ref:`Custom Tasks` to customise this.
+As for the foregrounds and the optical elements (see :ref:`user foreground` and
+:ref:`optical element`), the `responsivity_task` key names a customisable task
+that estimates the detector responsivity, typically by loading the quantum
+efficiency and converting it. To customise it, see :ref:`Custom Tasks`.
 
 The default task is
 :class:`~exosim.tasks.instrument.load_responsivity.LoadResponsivity`. It loads
@@ -118,7 +118,7 @@ The result is in :math:`\text{counts/Joule}`, returned as a datacube over the
 :class:`~exosim.models.signal.Signal` (see :ref:`signal`). Responsivity can
 therefore vary with both wavelength and time.
 
-In code, call:
+In code, it is enough to call:
 
 .. code-block:: python
 

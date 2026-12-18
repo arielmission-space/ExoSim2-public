@@ -6,14 +6,15 @@ Wavelength binning
 
 The first step builds the starting radiometric table, with the spectral bins and
 their edges. By default this is done for each channel by
-:class:`~exosim.tasks.radiometric.estimateSpectralBinning.EstimateSpectralBinning`;
-you can name your own :class:`~exosim.tasks.task.Task` in the channel
+:class:`~exosim.tasks.radiometric.estimateSpectralBinning.EstimateSpectralBinning`.
+The user can also name a custom :class:`~exosim.tasks.task.Task` in the channel
 description, as described below.
 
 Inside :class:`~exosim.recipes.radiometric_model.RadiometricModel` this task is
 handled by
 :func:`~exosim.recipes.radiometric_model.RadiometricModel.create_table`. To use
-the default task in a script, on a channel parsed into a dictionary:
+the default task in a script, on a channel parsed into a dictionary, it is
+enough to do:
 
 .. code-block:: python
 
@@ -24,15 +25,15 @@ the default task in a script, on a channel parsed into a dictionary:
 
 
 .. caution::
-    If you omit the `spectral_binning_task` keyword from the channel
+    If the `spectral_binning_task` keyword is missing from the channel
     description, the default
     :class:`~exosim.tasks.radiometric.estimateSpectralBinning.EstimateSpectralBinning`
-    task is used. See :ref:`Custom Tasks` to develop a custom
+    task is used. See :ref:`Custom Tasks` to learn how to develop a custom
     :class:`~exosim.tasks.task.Task`.
 
 
-This :class:`~exosim.tasks.task.Task` returns an
-:class:`astropy.table.QTable` per channel, with these columns:
+The :class:`~exosim.tasks.task.Task` returns an
+:class:`astropy.table.QTable` for each channel, with these columns:
 
 ====================    ====================================================
 keyword                 content
@@ -45,8 +46,8 @@ right_bin_edge          right edge of the spectral bin
 ====================    ====================================================
 
 :class:`~exosim.tasks.radiometric.estimateSpectralBinning.EstimateSpectralBinning`
-offers several ways to estimate the spectral binning, tuned in the channel
-description.
+offers several ways to estimate the spectral binning, and the channel description
+decides which one is used.
 
 Photometer
 ^^^^^^^^^^
@@ -60,9 +61,9 @@ For a photometer, the description XML file looks like this:
         ...
     </channel>
 
-Here the radiometric table has a single bin at the central wavelength of the
-photometer, with a width equal to the wavelength band. Give the minimum and
-maximum wavelengths, with units, in the `xml` file:
+In this case the radiometric table has a single bin at the central wavelength of
+the photometer, with a width equal to the wavelength band. The minimum and
+maximum wavelengths, with their units, are given in the `xml` file:
 
 .. code-block:: xml
 
@@ -96,8 +97,8 @@ The wavelength grid can be estimated in two modes:
 - **fixed R**: if `targetR` is a constant value, the grid is built with
   :func:`~exosim.utils.grids.wl_grid`.
 
-Give the mode in the configuration `xml` file, along with the minimum and
-maximum wavelengths. The `native` configuration:
+The mode is given in the configuration `xml` file, together with the minimum and
+maximum wavelengths. This is the `native` configuration:
 
 .. code-block:: xml
 
@@ -112,7 +113,7 @@ maximum wavelengths. The `native` configuration:
         ...
     </channel>
 
-The `fixed R` configuration:
+And this is the `fixed R` configuration:
 
 .. code-block:: xml
 

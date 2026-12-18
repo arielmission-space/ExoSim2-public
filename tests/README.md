@@ -1,6 +1,6 @@
 # ExoSim 2.0 - New Test Structure
 
-This directory contains the refactored test structure for ExoSim 2.0, designed to be more maintainable, readable, and scalable.
+This directory contains the refactored test structure for ExoSim 2.0. It is meant to be easier to maintain and to read, and to grow with the test suite.
 
 ## Structure Overview
 
@@ -85,7 +85,7 @@ test_suite/
 ### Local Fixtures
 - Module-specific fixtures in individual test files
 - Component-specific test data
-- Specialized mocks and stubs
+- Specialised mocks and stubs
 
 ## Running Tests
 
@@ -122,7 +122,7 @@ pytest test_suite/ --cov=src/exosim --cov-report=html
 
 ## Migration Notes
 
-This structure replaces the previous flat test structure in `tests/`. Key improvements:
+This structure replaces the previous flat test structure in `tests/`. The main improvements are:
 
 1. **Logical Organization**: Tests grouped by purpose and scope
 2. **Parallel Execution**: Different test types can be run independently
@@ -136,7 +136,7 @@ This structure replaces the previous flat test structure in `tests/`. Key improv
 1. **One Assertion Per Test**: Each test should verify one specific behavior
 2. **Descriptive Names**: Test names should clearly describe what is being tested
 3. **Arrange-Act-Assert**: Structure tests with clear setup, execution, and verification
-4. **Use Fixtures**: Leverage pytest fixtures for reusable test setup
+4. **Use Fixtures**: Write pytest fixtures for the setup that tests share
 5. **Mock External Dependencies**: Use mocks to isolate components under test
 
 ### Test Data

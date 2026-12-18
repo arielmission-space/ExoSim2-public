@@ -5,9 +5,8 @@ Plotters
 ========
 
 `ExoSim 2` includes a few plotters for a quick look at the data it produces. The
-default plotter is run from the console as ``exosim-plot``.
-
-It bundles four plotters, one per pipeline product:
+default plotter runs from the console as ``exosim-plot``, and it bundles four
+plotters, one for each product of the pipeline:
 :class:`~exosim.plots.focalPlanePlotter.FocalPlanePlotter`,
 :class:`~exosim.plots.radiometric_plotter.RadiometricPlotter`,
 :class:`~exosim.plots.subExposuresPlotter.SubExposuresPlotter` and
@@ -22,14 +21,14 @@ Focal plane plotter
 produced by `ExoSim`.
 
 It plots the focal plane of each channel at a chosen time. For each channel it
-adds a :class:`~matplotlib.axes.Axes` to the figure and returns a
-:class:`~matplotlib.figure.Figure` with two rows: the first row shows the
-oversampled focal planes, the second row the extracted focal planes, with the
+adds a :class:`~matplotlib.axes.Axes` to the figure, and it returns a
+:class:`~matplotlib.figure.Figure` with two rows. The first row shows the
+oversampled focal planes, and the second row the extracted focal planes, with the
 oversampling removed. Each focal plane is the sum of the source focal plane and
 the foreground focal plane.
 
-Given a ``test_file.h5`` produced by `ExoSim`, to plot the focal plane at the
-first time step run:
+Let's say we have a ``test_file.h5`` produced by `ExoSim`. To plot the focal plane
+at the first time step we run:
 
 .. code-block:: console
 
@@ -38,7 +37,7 @@ first time step run:
 where ``-o`` is the output directory, ``-f`` selects the focal plane plotter
 (:class:`~exosim.plots.focalPlanePlotter.FocalPlanePlotter`), ``-t`` selects the
 time step, and ``--plot-scale`` sets the image scale. The default scale is
-``linear``; the other option is ``dB``, which plots the image as
+``linear``, and the other option is ``dB``, which plots the image as
 :math:`10 \cdot log_{10} \left( ima / max(ima) \right)`.
 
 The result looks like this:
@@ -83,7 +82,7 @@ Radiometric plotter
 :class:`~exosim.plots.radiometric_plotter.RadiometricPlotter` plots the
 radiometric table produced by `ExoSim`.
 
-Given a ``test_file.h5`` that contains a radiometric table, to plot it run:
+If ``test_file.h5`` contains a radiometric table, we can plot it with:
 
 .. code-block:: console
 
@@ -130,7 +129,7 @@ sub-exposures produced by
 :class:`~exosim.recipes.createSubExposures.CreateSubExposures`, as described in
 :ref:`sub-exposures creation`.
 
-Given a ``test_se.h5`` that contains the sub-exposures, to plot them run:
+If ``test_se.h5`` contains the sub-exposures, we can plot them with:
 
 .. code-block:: console
 
@@ -146,7 +145,7 @@ The plotter writes the sub-exposure images into the output folder, each labelled
 with the sub-exposure time (the time when the sub-exposure integration ends) and
 the integration time.
 
-Below are the first and second sub-exposures for both channels, collected with a
+Here are the first and second sub-exposures for both channels, collected with a
 CDS reading scheme:
 
 .. image:: _static/subexposures_plotter-Page-1.png
@@ -170,7 +169,7 @@ NDRs plotter
 :class:`~exosim.recipes.createNDRs.CreateNDRs`, as described in
 :ref:`ndrs creation`.
 
-Given a ``test_ndrs.h5`` that contains the NDRs, to plot them run:
+If ``test_ndrs.h5`` contains the NDRs, we can plot them with:
 
 .. code-block:: console
 

@@ -12,14 +12,14 @@ blocks to make it easier to follow.
 .. image:: _static/ndrs.png
     :align: center
 
-The following pages discuss each step in turn.
+In the following pages we discuss each step in turn.
 
 .. note::
-    All of these steps operate on cached data. The result of each step is not a
-    new dataset but the input dataset with its values overwritten.
+    All of these steps operate on cached data. So the result of each step is not a
+    new dataset, but the input dataset with its values overwritten.
 
-The NDRs creation is automated by a recipe,
-:class:`~exosim.recipes.createNDRs.CreateNDRs`.
+A recipe, :class:`~exosim.recipes.createNDRs.CreateNDRs`, automates the creation
+of the NDRs.
 
 `ExoSim` also has a dedicated plotter,
 :class:`~exosim.plots.ndrsPlotter.NDRsPlotter`, described in :ref:`ndrs plotter`.

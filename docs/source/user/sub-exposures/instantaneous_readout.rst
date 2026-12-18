@@ -7,43 +7,43 @@
 Instantaneous readout
 =====================
 
-We now have everything needed to simulate the instantaneous readout.
+Now we have everything we need to simulate the instantaneous readout.
 
 Focal-plane sub-exposures
 =========================
 
-This is handled by the
+The
 :class:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut`
-task. It first calls
+task takes care of this. It first calls
 :class:`~exosim.tasks.subexposures.compute_reading_scheme.ComputeReadingScheme`
-(see :ref:`reading_scheme`), then scales the jitter to the channel focal plane
-with
+(see :ref:`reading_scheme`), and then scales the jitter to the channel focal
+plane with
 :class:`~exosim.tasks.subexposures.estimate_ch_jitter.EstimateChJitter` (see
 :ref:`ch_jitter`).
 
 Preparing the output datacube
 -----------------------------
 
+Then
 :class:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut`
-then builds the output. It has :math:`counts` units, so it is a
-:class:`~exosim.models.signal.Counts` object. Because the datacube can grow
-quickly, it is initialised as a cached
-:class:`~exosim.models.signal.Signal` (see :ref:`cached`). Its time axis holds
-the acquisition time of each sub-exposure.
+builds the output. It has :math:`counts` units, so it is a
+:class:`~exosim.models.signal.Counts` object. The datacube can grow quickly, so
+it is initialised as a cached :class:`~exosim.models.signal.Signal` (see
+:ref:`cached`). Its time axis holds the acquisition time of each sub-exposure.
 
 For every time step, the datacube has the shape of the focal plane without the
 oversampling factor (see :ref:`detector geometry`), and it has one time step per
-expected sub-exposure, that is the total number of NDRs in the reading
-scheme. So if each ramp is sampled with 3 groups of 2 NDRs, there are 6 NDRs per
-ramp and therefore 6 sub-exposures. If each ramp lasts 60 s, sampling 8 hours of
-observation needs 480 ramps, or 2880 sub-exposures. For a
-:math:`64 \times 64` focal plane stored as ``float64`` (8 bytes per value),
-that is :math:`2880 \cdot 64 \cdot 64 \cdot 8 \approx 90` MB.
+expected sub-exposure, that is the total number of NDRs in the reading scheme.
+So, if each ramp is sampled with 3 groups of 2 NDRs, there are 6 NDRs per ramp
+and therefore 6 sub-exposures. If each ramp lasts 60 s, sampling 8 hours of
+observation needs 480 ramps, or 2880 sub-exposures. For a :math:`64 \times 64`
+focal plane stored as ``float64`` (8 bytes per value), that is
+:math:`2880 \cdot 64 \cdot 64 \cdot 8 \approx 90` MB.
 
-This number grows fast: for a bright target the saturation time can drop to,
-say, 1 s. With a 1 s ramp, 8 hours of observation is 172800 sub-exposures, or
+This number grows fast. For a bright target the saturation time can drop to, say,
+1 s, and with a 1 s ramp 8 hours of observation are 172800 sub-exposures, or
 about 5.3 GB. This is why the datacube is cached and processed in chunks. The
-chunk size is 2 MB by default; you can change it with:
+chunk size is 2 MB by default, and the user can change it with:
 
 .. code-block:: python
 
@@ -52,10 +52,10 @@ chunk size is 2 MB by default; you can change it with:
 where `N` is the size in MB.
 
 .. note::
-    ``float64`` is used instead of ``float32`` because of the numerical
-    precision required for the convolved focal plane. ``float32`` would lose
-    precision, which would show up in the final results as a non-conservation
-    of the total incoming power.
+    We use ``float64`` instead of ``float32`` because of the numerical precision
+    required for the convolved focal plane. ``float32`` would lose precision, and
+    this would show up in the final results as a non-conservation of the total
+    incoming power.
 
 Filling the output datacube
 ---------------------------
@@ -68,38 +68,37 @@ The main steps of the instantaneous readout are summarised in this figure:
 
 
 Once the output is ready, `ExoSim` iterates over the chunks, using the
-:class:`h5py.Dataset` methods (see also :ref:`cached`), taking a slice of
+:class:`h5py.Dataset` methods (see also :ref:`cached`), and takes a slice of
 sub-exposures at a time. Each sub-exposure in the slice has a set of simulation
-time steps, one per `high_frequencies_resolution` unit, associated with it. For
+time steps associated with it, one per `high_frequencies_resolution` unit. For
 each of these time steps, `ExoSim`:
 
 - recovers the jitter offsets in the spectral and spatial directions and
-  rounds them to the nearest sub-pixel (earlier versions truncated them toward
-  zero, which shrank the jitter amplitude by 7 to 12%);
+  rounds them to the nearest sub-pixel. Earlier versions truncated them towards
+  zero, which shrank the jitter amplitude by 7 to 12%;
 - selects the low-frequency-sampled focal plane for that time step;
 - removes the focal-plane oversampling factor by shifting the focal plane by the
   offset and reading one sub-pixel per physical pixel. Without jitter the
   physical pixel ``m`` is read on its centre sub-pixel, ``osf * m + osf // 2``,
   the same convention used by every other reader of the focal plane.
 
-Because the focal plane is sampled at a different cadence from the
-sub-exposures, the sub-exposure signal carries a new metadata key,
-`focal_plane_time_indexes`. This array is as long as the sub-exposure time axis
-and gives, for each time step, the index of the focal plane used for that
-sub-exposure.
+The focal plane is sampled at a different cadence from the sub-exposures, so the
+sub-exposure signal carries a new metadata key, `focal_plane_time_indexes`. This
+array is as long as the sub-exposure time axis and gives, for each time step, the
+index of the focal plane used for that sub-exposure.
 
 .. note::
     This is where the oversampling factor matters. If the oversampling factor is
     smaller than the jitter amplitude in pixels, the jitter has no effect on the
-    final product. Calibrate the oversampling factor to the expected jitter
-    amplitude in the channel.
+    final product. For this reason the oversampling factor should be calibrated
+    to the expected jitter amplitude in the channel.
 
-All the jittered focal planes for the same sub-exposure are then averaged. The
-resulting sub-exposure is multiplied by its integration time, moving from the
-:math:`ct/s` of the focal plane to the :math:`ct` of the sub-exposure, and
+All the jittered focal planes of the same sub-exposure are then averaged. The
+resulting sub-exposure is multiplied by its integration time, to move from the
+:math:`ct/s` of the focal plane to the :math:`ct` of the sub-exposure, and it is
 written back to the output datacube.
 
-This is done with:
+We can do all this with:
 
 .. code-block:: python
 
@@ -123,7 +122,7 @@ is an output file, as described in :ref:`cached`.
 
 .. note::
     Because of the physics of the problem, the total power collected on the
-    focal plane is not always conserved. For debugging, you can force
+    focal plane is not always conserved. For debugging, the user can force the
     conservation by setting, in the channel configuration file,
     :xml:`<force_power_conservation> True </force_power_conservation>`.
 
@@ -132,8 +131,8 @@ Focal-plane oversampling for small jitter effects
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The jitter effect can be too small to be captured by the chosen oversampling
-factor. In that case the focal plane is resampled so that the jitter RMS spans
-at least 3 sub-pixels. You can set the number of sub-pixels used:
+factor. In that case the focal plane is resampled, so that the jitter RMS spans
+at least 3 sub-pixels. The number of sub-pixels can be set by the user:
 
 .. code-block:: xml
 
@@ -143,15 +142,15 @@ at least 3 sub-pixels. You can set the number of sub-pixels used:
         </detector>
     </channel>
 
-Here 10 sub-pixels are used; the default is 3. Small numbers are enough for
-random jitter (3 sub-pixels more than cover a normally distributed noise
-effect), while larger numbers may be needed to sample a pointing drift. An
-incorrect number of sub-pixels can produce a digitisation effect on the
-photometry.
+Here 10 sub-pixels are used, while the default is 3. Small numbers are enough for
+a random jitter, because 3 sub-pixels more than cover a normally distributed
+noise effect. Larger numbers may be needed to sample a pointing drift. Be
+careful with this number, because an incorrect number of sub-pixels can produce a
+digitisation effect on the photometry.
 
 The magnification is computed by
 :class:`~exosim.tasks.subexposures.prepareInstantaneousReadOut.PrepareInstantaneousReadOut`,
-but the resampling itself is done by the
+while the resampling itself is done by the
 :func:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut.oversample`
 method of
 :class:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut`,
@@ -162,10 +161,10 @@ oversampling factor :math:`n` and a magnification :math:`m`, the centre of the
 pixel :math:`k` is the sub-pixel :math:`n k + \lfloor n/2 \rfloor` before the
 resampling and the sub-pixel :math:`n m k + \lfloor n m / 2 \rfloor` after it,
 and the two are the same position on the focal plane for any :math:`n` and
-:math:`m`. When the optional force of the power conservation is enabled, the
-total power is the one of the focal plane before the magnification.
+:math:`m`. If ``force_power_conservation`` is enabled, the total power is that
+of the focal plane before the magnification.
 
-You can also impose the magnification:
+The magnification can also be imposed:
 
 .. code-block:: xml
 
@@ -176,9 +175,9 @@ You can also impose the magnification:
     </channel>
 
 Here we tell the code to use a resampler magnification of `2`. With a base
-oversampling factor of `4`, each pixel is now resampled at
-:math:`4 \times 2 = 8`. If this magnification is still not enough to sample the
-jitter RMS with 3 sub-pixels, the code computes and applies the right factor.
+oversampling factor of `4`, each pixel is now resampled at :math:`4 \times 2 = 8`.
+If this magnification is still not enough to sample the jitter RMS with 3
+sub-pixels, the code computes and applies the right factor.
 
 .. note::
     The magnification and the minimum RMS resolution are two sides of the same

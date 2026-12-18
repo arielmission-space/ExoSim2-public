@@ -5,7 +5,7 @@ Resulting focal planes
 The previous sections showed how to build the focal planes for each channel.
 This section shows what they look like.
 
-So far we have built three focal planes, which can be thought of as three
+So far we have built three focal planes, and we can think of them as three
 layers:
 
 - ``focal_plane``: the signal from the target star;
@@ -15,13 +15,13 @@ layers:
 .. image:: _static/layers.png
     :align: center
 
-The reason for keeping them separate becomes clear when the astronomical signal
-(see :ref:`Astronomical signals`) has to be added to the target star.
+We keep them separate because the astronomical signal (see
+:ref:`Astronomical signals`) has to be added to the target star.
 
-As mentioned earlier, the pixel array can be oversampled; in that case the
+As mentioned earlier, the pixel array can be oversampled, and in that case the
 resulting focal plane is oversampled too. The examples below show both the
-oversampled focal plane and the real one. To go from the oversampled focal
-plane back to the real one:
+oversampled focal plane and the real one. To go back from the oversampled focal
+plane to the real one, we can use:
 
 .. code-block:: python
 

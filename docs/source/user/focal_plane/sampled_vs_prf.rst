@@ -93,8 +93,9 @@ of the midpoint rule largely cancel, because the wings are convex and there the
 samples fall below the average. In the example, at an oversampling of 3, the light
 of the pixels within 3 pixels of the source is only 0.04% higher than the exact
 value with the sampled population, for both :math:`F\lambda/\delta = 0.7` and 1.4,
-while its brightest pixel is 4.4% and 2.0% high. The population matters most for saturation, frame time and any
-result that depends on the signal of single pixels.
+while its brightest pixel is 4.4% and 2.0% high. The population matters most for
+saturation, frame time and any result that depends on the signal of single
+pixels.
 
 Moving the source by a fraction of a pixel
 -------------------------------------------
@@ -126,7 +127,7 @@ used as it is (:ref:`pointing`).
 Spectra
 -------
 
-In a spectrometer the difference reaches also the wavelength axis. The sampled
+In a spectrometer the difference also reaches the wavelength axis. The sampled
 population resamples the source spectrum on the sub-columns, so that each
 sub-column carries a single wavelength, and it places one monochromatic PSF per
 sub-column. The PRF keeps the source spectrum on its own wavelength grid, and each

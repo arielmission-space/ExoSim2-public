@@ -4,12 +4,12 @@
 Read noise
 ==========
 
-Every time a pixel is read by the electronics, an error is introduced: the
-`read noise`. It is the noise of the amplifier that converts the counts into an
-analogue voltage change for the ADC. By default it is modelled by
+Every time the electronics read a pixel, they introduce an error, the `read
+noise`. It is the noise of the amplifier that converts the counts into an analogue
+voltage change for the ADC. By default it is modelled by
 :class:`~exosim.tasks.detector.addReadNoise.AddNormalReadNoise`, which simulates
-the read noise as a normal distribution whose parameters are set in the
-configuration file:
+the read noise as a normal distribution, with parameters set in the configuration
+file:
 
 .. code-block:: xml
 
@@ -27,7 +27,7 @@ sub-exposure:
 .. math::
     S_{meas} = S_{meas} + \mathcal{N}(\mu = 0, \sigma = \sigma_{RN})
 
-Alternatively, you can use a per-pixel map of measured read noise. A default
+Alternatively, the user can use a per-pixel map of measured read noise. A default
 task is provided for a NumPy array input (see the `NumPy documentation
 <https://numpy.org/devdocs/reference/generated/numpy.lib.format.html>`_):
 :class:`~exosim.tasks.detector.addReadNoiseMapNumpy.AddReadNoiseMapNumpy`.
@@ -43,7 +43,7 @@ task is provided for a NumPy array input (see the `NumPy documentation
     </channel>
 
 .. note::
-    You can develop custom versions of this task (see :ref:`Custom Tasks`).
+    The user can develop custom versions of this task (see :ref:`Custom Tasks`).
 
 .. note::
     For reproducibility, the random-generator seed can be set as described in

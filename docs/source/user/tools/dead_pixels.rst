@@ -5,10 +5,10 @@ Dead pixels map
 ===============
 
 The :class:`~exosim.tools.deadPixelsMap.DeadPixelsMap` tool creates dead-pixel
-maps for use in `ExoSim`. Give it the number of dead pixels in the channel and it
-scatters them at random over the focal plane.
+maps for use in `ExoSim`. We give it the number of dead pixels in the channel, and
+it scatters them at random over the focal plane.
 
-Set the number in the tool input parameters:
+The number is set in the tool input parameters:
 
 .. code-block:: xml
 
@@ -34,7 +34,7 @@ The result looks like this:
     :width: 500
     :align: center
 
-If the exact number of dead pixels is not known, add its uncertainty:
+If the exact number of dead pixels is not known, we can add its uncertainty:
 
 .. code-block:: xml
 
@@ -48,6 +48,6 @@ If the exact number of dead pixels is not known, add its uncertainty:
 The tool then draws the number of dead pixels from a normal distribution centred
 on ``dp_mean`` with standard deviation ``dp_sigma``.
 
-The ``.csv`` files can be passed to
+The ``.csv`` files can then be passed to
 :class:`~exosim.tasks.detector.applyDeadPixelMap.ApplyDeadPixelsMap`, described in
 :ref:`dead_pixels`.

@@ -4,18 +4,18 @@
 Read noise
 ==========
 
-Read noise is the noise added by the detector electronics every time the array is
-read out. `ExoSim` includes a default task to add its contribution to the
-radiometric model, and you can replace it with your own when needed.
+Read noise is the noise that the detector electronics add every time the array is
+read out. `ExoSim` has a default task that adds this contribution to the
+radiometric model, and the user can replace it with a custom one when needed.
 
 Default task
 ------------
 
 The default task
 :class:`~exosim.tasks.radiometric.compute_constant_read_noise.ComputeConstantReadNoise`
-computes the read noise for each aperture in the radiometric table. It treats the
-read noise as a constant per-pixel value that scales with the aperture area and
-the frame time.
+computes the read noise for each aperture in the radiometric table. The task
+treats the read noise as a constant value per pixel, so the noise scales with the
+aperture area and with the frame time.
 
 Model
 ~~~~~
@@ -50,11 +50,12 @@ where :math:`S` is the signal.
 Inputs
 ~~~~~~
 
-The task needs:
+The task needs four inputs:
 
 - **signal**: the signal array used for the normalisation
   (:class:`astropy.units.Quantity`).
-- **aperture_table**: a table with the aperture information, with the columns
+- **aperture_table**: a table with the aperture information, which must have the
+  columns
 
   - ``aperture_size``: the aperture area, in pixels,
   - ``frame_time``: the frame time for each aperture, in seconds.
@@ -76,8 +77,8 @@ The task returns:
 Configuration
 -------------
 
-To use the default task, set the read noise per pixel in the detector section
-and enable the read noise in the radiometric section:
+To use the default task, we set the read noise per pixel in the detector section,
+and we enable the read noise in the radiometric section:
 
 .. code-block:: xml
 
@@ -95,7 +96,8 @@ and enable the read noise in the radiometric section:
 Custom task
 -----------
 
-To model the read noise differently, inherit from
+To model the read noise differently, we can inherit from
 :class:`~exosim.tasks.radiometric.compute_constant_read_noise.ComputeConstantReadNoise`.
-The custom task should take the same inputs as the default one, implement the
-``model()`` method, and return the same output (the table and the noise array).
+The custom task needs to take the same inputs as the default one, to implement
+the ``model()`` method, and to return the same output (the table and the noise
+array).

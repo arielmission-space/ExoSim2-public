@@ -4,15 +4,15 @@
 Focal plane automatic recipe
 ============================
 
-Appending all the scripts shown in the previous sections gives a full pipeline
-for building the focal plane.
+If we append all the scripts shown in the previous sections, we get a full
+pipeline for building the focal plane.
 
 .. image:: _static/road_to_focal_plane.png
     :width: 600
     :align: center
 
-These scripts are already collected in a ready-made pipeline, under
-:py:mod:`~exosim.recipes`:
+We don't need to write it ourselves, because these scripts are already
+collected in a ready-made pipeline, under :py:mod:`~exosim.recipes`:
 
 .. code-block:: python
 
