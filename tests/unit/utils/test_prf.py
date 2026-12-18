@@ -493,3 +493,75 @@ def test_deposit_equals_the_direct_bicubic_sum():
     )
     assert np.count_nonzero(expected) > 100
     np.testing.assert_allclose(plane, expected, rtol=1e-12, atol=1e-14)
+
+
+def _spectrum_on_one_row(n_e=40, seed=5):
+    """Random tables and a spectrum of samples on one row, between two nodes
+    or on one, with some samples partly off the plane along x."""
+    rng = np.random.default_rng(seed)
+    tables = rng.random((4, 120, 60))
+    qy = np.full(n_e, 37.3)
+    qx = rng.uniform(-2.0, 30.0, n_e)
+    node0 = rng.integers(0, 3, n_e)
+    w0 = np.where(rng.random(n_e) < 0.4, 1.0, rng.random(n_e))
+    flux = rng.random((1, n_e))
+    return tables, node0, w0, qy, qx, flux
+
+
+def test_deposit_of_a_spectrum_on_one_row_is_bit_for_bit_the_general_one(
+    monkeypatch,
+):
+    """A spectrum on one row goes through _deposit_same_row, which must give
+    exactly the plane of _deposit, over several blocks of rows."""
+    tables, node0, w0, qy, qx, flux = _spectrum_on_one_row()
+    osf, ps, cy, cx = 3, 2, 59.5, 29.5
+    shape = (1, 240, 84)  # 240 rows: more than three blocks of 64
+
+    expected = np.zeros(shape)
+    prf_utils._deposit(
+        expected, tables, node0, w0, qy, qx, flux, osf, float(ps), cy, cx
+    )
+    assert np.count_nonzero(expected.any(axis=2)) > 2 * prf_utils._ROW_BLOCK
+
+    def general_route(*args):
+        raise AssertionError("the general deposit was used")
+
+    monkeypatch.setattr(prf_utils, "_deposit", general_route)
+    prf = PrfTables(
+        nodes=np.arange(4.0),
+        tables=tables,
+        sampling=ps,
+        centre=(cy, cx),
+        response=np.ones(1),
+        energy=np.ones(4),
+    )
+    plane = deposit_prf(np.zeros(shape), prf, node0, w0, qy, qx, flux, osf)
+    np.testing.assert_array_equal(plane, expected)
+
+
+def test_deposit_on_a_plane_with_signal_keeps_the_general_route(monkeypatch):
+    """The faster route is used only on an empty plane: on a plane that
+    already holds a signal the deposit is added by _deposit."""
+    tables, node0, w0, qy, qx, flux = _spectrum_on_one_row()
+    osf, ps, cy, cx = 3, 2, 59.5, 29.5
+    start = np.random.default_rng(1).random((1, 240, 84))
+
+    expected = start.copy()
+    prf_utils._deposit(
+        expected, tables, node0, w0, qy, qx, flux, osf, float(ps), cy, cx
+    )
+
+    def same_row_route(*args):
+        raise AssertionError("the same-row deposit was used")
+
+    monkeypatch.setattr(prf_utils, "_deposit_same_row", same_row_route)
+    prf = PrfTables(
+        nodes=np.arange(4.0),
+        tables=tables,
+        sampling=ps,
+        centre=(cy, cx),
+        response=np.ones(1),
+        energy=np.ones(4),
+    )
+    plane = deposit_prf(start.copy(), prf, node0, w0, qy, qx, flux, osf)
+    np.testing.assert_array_equal(plane, expected)

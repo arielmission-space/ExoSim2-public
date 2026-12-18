@@ -1,17 +1,57 @@
 import numpy as np
-from photutils.aperture import (
-    EllipticalAperture,
-    RectangularAperture,
-    aperture_photometry,
-)
+from photutils.aperture import EllipticalAperture, RectangularAperture
 
 from exosim.tasks.task import Task
 from exosim.utils import check_units
 
+try:  # photutils >= 3.1
+    from photutils.aperture import AperturePhotometry as _PhotutilsPhotometry
+except ImportError:  # pragma: no cover - older photutils
+    _PhotutilsPhotometry = None
+
+
+def aperture_sum(data, aperture):
+    """
+    Sum of ``data`` inside one aperture, with the exact overlap of every pixel.
+
+    It gives the ``aperture_sum`` of
+    :func:`photutils.aperture.aperture_photometry`, which is deprecated since
+    photutils 3.1, without building its table: for a spectrometer that is one
+    table per spectral bin, and the tables took most of the photometry time.
+    With photutils 3.1 or later it uses
+    :class:`photutils.aperture.AperturePhotometry`, before that
+    :meth:`~photutils.aperture.PixelAperture.do_photometry`. Both use the
+    ``exact`` method, as :func:`~photutils.aperture.aperture_photometry` does
+    by default.
+
+    Parameters
+    ----------
+    data: :class:`numpy.ndarray`
+        2D image, without units
+    aperture: :class:`photutils.aperture.PixelAperture`
+        one aperture
+
+    Returns
+    -------
+    float
+        the sum, in the units of ``data``
+
+    Examples
+    --------
+    >>> from photutils.aperture import RectangularAperture
+    >>> aperture_sum(
+    ...     np.ones((10, 10)), RectangularAperture((4.5, 4.5), 2, 3)
+    ... )
+    6.0
+    """
+    if _PhotutilsPhotometry is not None:
+        return float(np.atleast_1d(_PhotutilsPhotometry(data, aperture).flux)[0])
+    return float(aperture.do_photometry(data)[0][0])
+
 
 class AperturePhotometry(Task):
     """
-    It performs the aperture photometry using :func:`photutils.aperture.aperture_photometry`.
+    It performs the aperture photometry with photutils (see :func:`aperture_sum`).
 
     The details of the aperture strongly depends on the configurations set by the user.
 
@@ -41,6 +81,7 @@ class AperturePhotometry(Task):
             "elliptical": EllipticalAperture,
         }
 
+        values = getattr(focal_plane, "value", focal_plane)
         photometry = []
         for i in range(table["wavelength"].size):
             # wavelength position estimated from the focal plane wavelength solution
@@ -56,8 +97,7 @@ class AperturePhotometry(Task):
                 spatial_size,
             )
 
-            phot = aperture_photometry(focal_plane, aper)
-            photometry.append(phot["aperture_sum"].data[0])
+            photometry.append(aperture_sum(values, aper))
 
         photometry = np.array(photometry)
         photometry = check_units(photometry, focal_plane.unit, force=True)

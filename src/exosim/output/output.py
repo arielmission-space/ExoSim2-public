@@ -183,7 +183,9 @@ class OutputGroup(Output, ABC):
         """
         raise NotImplementedError
 
-    def write_table(self, table_name, table, metadata=None, replace=False):
+    def write_table(
+        self, table_name, table, metadata=None, replace=False, column_groups=True
+    ):
         """
         Method to store :class:`~astropy.table.Table` or :class:`~astropy.table.QTable`.
 
@@ -198,6 +200,12 @@ class OutputGroup(Output, ABC):
         replace: bool
             if ``True``, it replaces the table in the outpur file if already existing.
             Default is ``False``
+        column_groups: bool
+            if ``True`` (default), each column is also written on its own in
+            the ``<table_name>_to_group`` group, with the metadata. If
+            ``False`` only the table is written, which takes less time and
+            space when nothing reads that group; ``metadata`` must then be
+            empty.
         """
         raise NotImplementedError
 

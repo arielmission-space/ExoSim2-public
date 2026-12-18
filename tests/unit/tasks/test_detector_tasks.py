@@ -512,6 +512,71 @@ class TestNoiseOperations:
 
         os.remove(fname)
 
+    @staticmethod
+    def _ktc_run(fname, seed):
+        """Add kTC noise to zeros with the given seed and return the result.
+
+        Ramps are 4 sub-exposures long and the dataset is cut in chunks of
+        ``RunConfig.chunk_size``, so new ramps start both inside a chunk and
+        at the first sub-exposure of a chunk.
+        """
+        from exosim.utils import RunConfig
+
+        data = np.zeros((200, 100, 100))
+        state_machine = np.repeat(np.arange(50), 4)
+        parameters = {"detector": {"ktc_sigma": 1 * u.ct}}
+        RunConfig.random_seed = seed
+        with SetOutput(fname).use(cache=True) as out:
+            signal = Counts(
+                spectral=np.arange(0, 100),
+                data=data,
+                shape=data.shape,
+                cached=True,
+                output=out,
+                dataset_name="SubExposures",
+                output_path=None,
+                dtype=np.float64,
+            )
+            AddKTC()(
+                subexposures=signal,
+                state_machine=state_machine,
+                parameters=parameters,
+            )
+            chunk = signal.dataset.chunks[0]
+            result = signal.dataset[()]
+        os.remove(fname)
+        return result, chunk
+
+    def test_ktc_noise_follows_the_seed(self, test_data_dir):
+        """
+        The kTC offsets depend only on ``RunConfig.random_seed``.
+
+        Two runs with the same seed give the same sub-exposures, a different
+        seed gives different ones, and each ramp keeps one offset while the
+        next ramp gets a new one, inside a chunk and across chunks.
+        """
+        from exosim.utils import RunConfig
+
+        seed = RunConfig.random_seed
+        fname = os.path.join(test_data_dir, "output_test_ktc_seed.h5")
+        try:
+            first, chunk = self._ktc_run(fname, 42)
+            second, _ = self._ktc_run(fname, 42)
+            other, _ = self._ktc_run(fname, 43)
+        finally:
+            RunConfig.random_seed = seed
+
+        # ramps start inside chunks and at chunk starts
+        assert chunk % 4 != 0
+        assert chunk < first.shape[0]
+
+        np.testing.assert_array_equal(first, second)
+        assert not np.array_equal(first, other)
+        for ramp in first.reshape(50, 4, 100, 100):
+            assert np.all(ramp == ramp[0])
+        offsets = first[::4]
+        assert not np.any(np.all(offsets[1:] == offsets[:-1], axis=(1, 2)))
+
 
 class TestDetectorEffectsOperations:
     """Test suite for detector effects and calibration operations."""

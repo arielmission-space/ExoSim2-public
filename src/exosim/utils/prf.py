@@ -639,6 +639,122 @@ def _deposit(plane, tables, node0, w0, qy, qx, flux, osf, ps, cy, cx):
                 b += 1
 
 
+# rows handled together by _deposit_same_row: enough for the inner loop over
+# them to be vectorised, few enough for the tables interpolated along y at
+# these rows to stay in cache
+_ROW_BLOCK = 64
+
+
+@njit(cache=True, parallel=True)
+def _deposit_same_row(plane, tables, node0, w0, qy, qx, flux, osf, ps, cy, cx):
+    """
+    The deposit of :func:`_deposit` for samples that all share one position
+    along y, such as a spectrum dispersed along a row.
+
+    With one y position every row of the plane uses the same interpolation
+    weights along y for every sample, so the work can be turned around: the
+    rows are taken in blocks of :data:`_ROW_BLOCK`, the tables are
+    interpolated along y at all the rows of a block, and each sample then
+    adds its contribution to the whole block at once. The innermost loop runs
+    over the rows of the block, which are contiguous in memory, and the
+    compiler vectorises it. On an Ariel spectrometer this is about five times
+    faster than :func:`_deposit`.
+
+    Each sub-pixel receives the same terms as in :func:`_deposit`, computed in
+    the same way and added in the same order, sample after sample, starting
+    from zero. On an empty plane the result is therefore the same bit for bit;
+    :func:`deposit_prf` calls this function only in that case.
+
+    Parameters
+    ----------
+    plane: :class:`numpy.ndarray`
+        ``(rows, cols)`` plane, modified in place
+    tables, node0, w0, qx, osf, ps, cy, cx:
+        as in :func:`_deposit`
+    qy: :class:`numpy.ndarray`
+        position along y of the samples, all equal: only ``qy[0]`` is read
+    flux: :class:`numpy.ndarray`
+        flux of every sample, 1D
+    """
+    n_rows, n_cols = plane.shape
+    n_e = qy.shape[0]
+    ty = tables.shape[1]
+    tx = tables.shape[2]
+    half = osf // 2
+    blo, start, ixs, wxs = _x_weights(qx, osf, ps, cx, tx, n_cols)
+
+    # the rows reached by the tables, with their index and weights along y
+    iy = np.zeros(n_rows, np.int64)
+    wy = np.zeros((n_rows, 4))
+    reached = np.zeros(n_rows, np.bool_)
+    for a in range(n_rows):
+        uy = cy + ((a - half) / osf - qy[0]) * ps
+        if uy < 1.0 or uy >= ty - 2.0:
+            continue
+        reached[a] = True
+        iy[a] = int(np.floor(uy))
+        _keys_weights(uy - iy[a], wy[a])
+    rows = np.where(reached)[0]
+    n_blocks = (rows.size + _ROW_BLOCK - 1) // _ROW_BLOCK
+    n_min = node0.min()
+    n_max = min(node0.max() + 1, tables.shape[0] - 1)
+
+    for blk in prange(n_blocks):
+        block = rows[blk * _ROW_BLOCK : (blk + 1) * _ROW_BLOCK]
+        m = block.size
+        # tables of every node used, interpolated along y at the rows of the
+        # block: r[node - n_min, x, row of the block]
+        r = np.empty((n_max - n_min + 1, tx, m))
+        for n in range(n_min, n_max + 1):
+            for k in range(m):
+                a = block[k]
+                for x in range(tx):
+                    s = 0.0
+                    for i in range(4):
+                        s += wy[a, i] * tables[n, iy[a] + i - 1, x]
+                    r[n - n_min, x, k] = s
+        # out[column, row of the block], so that the loop over rows is the
+        # innermost one
+        out = np.zeros((n_cols, m))
+        for e in range(n_e):
+            ww0 = w0[e]
+            two_nodes = ww0 < 1.0
+            r0 = r[node0[e] - n_min]
+            r1 = r[node0[e] + 1 - n_min] if two_nodes else r0
+            f = flux[e]
+            b = blo[e]
+            for p in range(start[e], start[e + 1]):
+                ix = ixs[p]
+                if ix >= 0:
+                    x0 = wxs[p, 0]
+                    x1 = wxs[p, 1]
+                    x2 = wxs[p, 2]
+                    x3 = wxs[p, 3]
+                    a0 = r0[ix - 1]
+                    a1 = r0[ix]
+                    a2 = r0[ix + 1]
+                    a3 = r0[ix + 2]
+                    o = out[b]
+                    if two_nodes:
+                        b0 = r1[ix - 1]
+                        b1 = r1[ix]
+                        b2 = r1[ix + 1]
+                        b3 = r1[ix + 2]
+                        for k in range(m):
+                            v0 = x0 * a0[k] + x1 * a1[k] + x2 * a2[k] + x3 * a3[k]
+                            v1 = x0 * b0[k] + x1 * b1[k] + x2 * b2[k] + x3 * b3[k]
+                            o[k] += f * (ww0 * v0 + (1.0 - ww0) * v1)
+                    else:
+                        for k in range(m):
+                            v0 = x0 * a0[k] + x1 * a1[k] + x2 * a2[k] + x3 * a3[k]
+                            o[k] += f * (ww0 * v0)
+                b += 1
+        for k in range(m):
+            a = block[k]
+            for b in range(n_cols):
+                plane[a, b] += out[b, k]
+
+
 def deposit_prf(plane, prf, node0, w0, qy, qx, flux, osf):
     """
     Adds the PRF of point sources to an oversampled focal plane.
@@ -684,19 +800,23 @@ def deposit_prf(plane, prf, node0, w0, qy, qx, flux, osf):
         )
     if plane.shape[1] % osf or plane.shape[2] % osf:
         raise ValueError("the plane size is not a multiple of the oversampling factor")
-    _deposit(
-        plane,
-        prf.tables,
-        np.ascontiguousarray(node0, dtype=np.int64),
-        np.ascontiguousarray(w0, dtype=np.float64),
-        np.ascontiguousarray(qy, dtype=np.float64),
-        np.ascontiguousarray(qx, dtype=np.float64),
-        flux,
+    node0 = np.ascontiguousarray(node0, dtype=np.int64)
+    w0 = np.ascontiguousarray(w0, dtype=np.float64)
+    qy = np.ascontiguousarray(qy, dtype=np.float64)
+    qx = np.ascontiguousarray(qx, dtype=np.float64)
+    geometry = (
         int(osf),
         float(prf.sampling),
         float(prf.centre[0]),
         float(prf.centre[1]),
     )
+    # A spectrum on one row, on a single empty time step, takes the faster
+    # route; it gives the same plane bit for bit only when the plane starts
+    # empty (see _deposit_same_row), so anything else keeps the general one.
+    if plane.shape[0] == 1 and qy.size and np.all(qy == qy[0]) and not plane.any():
+        _deposit_same_row(plane[0], prf.tables, node0, w0, qy, qx, flux[0], *geometry)
+    else:
+        _deposit(plane, prf.tables, node0, w0, qy, qx, flux, *geometry)
     return plane
 
 

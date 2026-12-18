@@ -209,7 +209,11 @@ class ApplyAstronomicalSignal(Task):
         return iprf[iprf.shape[0] // 2, :]
 
 
-@jit(nopython=True, parallel=True)
+# Without parallel=True: there is no prange here, so numba could only split
+# the short slice operations of the inner loop among threads, and the cost of
+# starting them made the function slower as threads were added (about 2 s
+# with 1 thread, 25 s with 8 and 79 s with 32 on the ExoSim example).
+@jit(nopython=True)
 def populate(
     j0: np.ndarray,
     psf: np.ndarray,

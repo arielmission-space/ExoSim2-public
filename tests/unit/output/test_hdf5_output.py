@@ -320,3 +320,57 @@ class TestStoreDictionaryDispatch:
             g = output.create_group("bag")
             with pytest.raises(ValueError, match="Cannot write"):
                 g.store_dictionary({"bad": object()}, group_name="d")
+
+
+class TestWriteTableColumnGroups:
+    def test_without_column_groups_only_the_table_is_written(self, temp_hdf5_file):
+        table = Table({"a": [1.0, 2.0], "b": [3, 4]})
+        with HDF5Output(temp_hdf5_file) as output:
+            g = output.create_group("g")
+            g.write_table("tab", table, column_groups=False)
+            g.write_table("full", table)
+        with h5py.File(temp_hdf5_file, "r") as f:
+            assert "tab_to_group" not in f["g"]
+            assert "full_to_group" in f["g"]
+            back = read_table_hdf5(f["g"], path="tab")
+        assert back.colnames == ["a", "b"]
+        assert np.array_equal(back["a"], table["a"])
+
+    def test_without_column_groups_metadata_are_refused(self, temp_hdf5_file):
+        with HDF5Output(temp_hdf5_file) as output:
+            g = output.create_group("g")
+            with pytest.raises(ValueError, match="column_groups=True"):
+                g.write_table(
+                    "tab", Table({"a": [1]}), metadata={"x": 1}, column_groups=False
+                )
+
+
+class TestStoreThingArrays:
+    """store_thing picks the writer from what the array holds."""
+
+    @staticmethod
+    def _writer(item):
+        from exosim.output.utils import store_thing
+
+        calls = []
+
+        class Recorder:
+            def write_string_array(self, key, value):
+                calls.append("strings")
+
+            def write_array(self, key, value):
+                calls.append("array")
+
+        store_thing(Recorder(), "k", item)
+        return calls
+
+    def test_numeric_arrays_are_written_as_arrays(self):
+        assert self._writer(np.arange(5.0)) == ["array"]
+        assert self._writer(np.ones((3, 2), dtype=np.int64)) == ["array"]
+
+    def test_text_arrays_are_written_as_strings(self):
+        assert self._writer(np.array(["a", "b"])) == ["strings"]
+        assert self._writer(np.array(["a", 1], dtype=object)) == ["strings"]
+
+    def test_object_arrays_without_strings_are_arrays(self):
+        assert self._writer(np.array([1, 2.0], dtype=object)) == ["array"]

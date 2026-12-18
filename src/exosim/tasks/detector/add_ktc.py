@@ -15,6 +15,10 @@ class AddKTC(Task):
     and it adds it to the sub-exposures of the same ramp.
     If an output group is provided, it saves all the random seeds used.
 
+    Every offset map is drawn from :attr:`RunConfig.random_generator`, so the
+    result depends only on ``RunConfig.random_seed``: two runs with the same
+    seed give the same sub-exposures.
+
     """
 
     def __init__(self):
@@ -65,11 +69,17 @@ class AddKTC(Task):
                     ),
                 )
 
+            chunk_states = state_machine[chunk[0]]
+            new_offsets = self.draw_ramp_offsets(
+                chunk_states,
+                ktc_std,
+                (subexposures.dataset.shape[1], subexposures.dataset.shape[2]),
+            )
             subexposures.dataset[chunk], offset = self.add_offset(
                 subexposures.dataset[chunk],
-                state_machine[chunk[0]],
+                chunk_states,
                 offset,
-                ktc_std,
+                new_offsets,
             )
             subexposures.output.flush()
             random_seeds.append(RunConfig.random_seed)
@@ -80,24 +90,84 @@ class AddKTC(Task):
             out_grp.write_array("chunks_index", np.arange(len(random_seeds)))
 
     @staticmethod
+    def draw_ramp_offsets(
+        state_machine: np.ndarray, bias_std: float, shape: tuple
+    ) -> np.ndarray:
+        """
+        Draws the offset maps of the ramps that start inside a chunk.
+
+        A ramp starts at every sub-exposure whose state differs from the one
+        before it. The maps are drawn here, from
+        :attr:`RunConfig.random_generator`, and not inside :meth:`add_offset`:
+        numba has its own random generator, which ``RunConfig.random_seed``
+        does not set, so maps drawn there changed from run to run.
+
+        Parameters
+        ----------
+        state_machine: :class:`numpy.ndarray`
+            ramp number of each sub-exposure of the chunk
+        bias_std: float
+            standard deviation of the kTC offset, in counts
+        shape: tuple
+            shape of one sub-exposure (spatial, spectral)
+
+        Returns
+        -------
+        :class:`numpy.ndarray`
+            one offset map for each ramp start after the first sub-exposure of
+            the chunk, in order, with shape ``(n, *shape)``. ``n`` can be zero;
+            the generator is then not used.
+
+        Examples
+        --------
+        >>> AddKTC.draw_ramp_offsets(
+        ...     np.array([0, 0, 1, 1, 2]), 1.0, (2, 3)
+        ... ).shape
+        (2, 2, 3)
+        """
+        n_new = int(np.count_nonzero(state_machine[1:] != state_machine[:-1]))
+        if n_new == 0:
+            return np.zeros((0, *shape), dtype=np.float64)
+        return RunConfig.random_generator.normal(0, bias_std, (n_new, *shape))
+
+    @staticmethod
     @jit(nopython=True)
     def add_offset(
         dset: np.ndarray,
         state_machine: np.ndarray,
         offset: np.ndarray,
-        bias_std: float,
+        new_offsets: np.ndarray,
     ):
+        """
+        Adds the kTC offset of its ramp to each sub-exposure of a chunk.
+
+        Parameters
+        ----------
+        dset: :class:`numpy.ndarray`
+            sub-exposures of the chunk, shape (time, spatial, spectral)
+        state_machine: :class:`numpy.ndarray`
+            ramp number of each sub-exposure of the chunk
+        offset: :class:`numpy.ndarray`
+            offset map of the ramp of the first sub-exposure
+        new_offsets: :class:`numpy.ndarray`
+            offset maps of the ramps starting later in the chunk, in order, as
+            given by :meth:`draw_ramp_offsets`
+
+        Returns
+        -------
+        tuple
+            the sub-exposures with the offsets added, and the offset map of the
+            last ramp, to carry into the next chunk
+        """
         dset = dset.astype(np.float64)
         state_machine = state_machine.astype(np.int64)
         offset = offset.astype(np.float64)
 
         dset[0] += offset
+        k = 0
         for i in range(1, dset.shape[0]):
-            if state_machine[i] == state_machine[i - 1]:
-                dset[i] += offset
-            else:
-                offset = np.random.normal(0.0, bias_std, dset[i].shape).astype(
-                    np.float64
-                )
-                dset[i] += offset
+            if state_machine[i] != state_machine[i - 1]:
+                offset = new_offsets[k].astype(np.float64)
+                k += 1
+            dset[i] += offset
         return dset, offset

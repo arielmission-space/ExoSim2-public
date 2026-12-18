@@ -764,6 +764,32 @@ def _set_log_level_internal(
     configure_structlog(log_level="TASK", development=True, json_logs=False)
 
 
+def debug_enabled() -> bool:
+    """
+    Whether ExoSim debug messages can be printed with the current log level.
+
+    Building a debug message can cost more than the work around it, when it
+    formats a large array, so code that would format one can ask first.
+    Debug messages pass only if structlog is configured at the DEBUG level:
+    :func:`set_log_level` with logger prefixes configures it above DEBUG and
+    filters by prefix afterwards, so in that case this returns ``False`` too.
+
+    Returns
+    -------
+    bool
+        ``True`` if a debug message would reach the output
+
+    Examples
+    --------
+    >>> import logging
+    >>> from exosim.log import debug_enabled, set_log_level
+    >>> set_log_level(logging.INFO)
+    >>> debug_enabled()
+    False
+    """
+    return structlog.get_logger().is_enabled_for(logging.DEBUG)
+
+
 def disable_logging(
     log_id: int = 0,
     logger_prefixes: list[str] | None = None,

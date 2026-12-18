@@ -121,6 +121,17 @@ class TestCheckUnits:
 class TestCheckUnitsLoggingBranches:
     """Cover the optional calling_class debug/branch paths of check_units."""
 
+    @pytest.fixture(autouse=True)
+    def _debug_level(self):
+        # check_units writes its debug messages only when they can be printed
+        import logging
+
+        from exosim.log import set_log_level
+
+        set_log_level(logging.DEBUG)
+        yield
+        set_log_level(logging.INFO)
+
     def test_string_convertible_with_calling_class(self):
         log = MagicMock()
         result = check_units("2.5", u.m, calling_class=log, force=True)
@@ -307,3 +318,34 @@ class TestUtilsChecksIntegration:
         freq_hz = 1e14 * u.Hz
         freq_ghz = check_units(freq_hz, u.GHz)
         assert np.isclose(freq_ghz.value, 1e5)
+
+
+class TestCheckUnitsDebugMessages:
+    """check_units formats its debug messages only when they can be printed."""
+
+    def test_no_debug_call_above_the_debug_level(self):
+        import logging
+
+        from exosim.log import set_log_level
+
+        caller = MagicMock()
+        set_log_level(logging.INFO)
+        out = check_units(np.arange(3.0) * u.m, u.cm, caller)
+        assert caller.debug.call_count == 0
+        assert np.array_equal(out.value, [0.0, 100.0, 200.0])
+
+    def test_debug_calls_at_the_debug_level(self):
+        import logging
+
+        from exosim.log import debug_enabled, set_log_level
+
+        caller = MagicMock()
+        set_log_level(logging.DEBUG)
+        try:
+            assert debug_enabled()
+            out = check_units(np.arange(3.0) * u.m, u.cm, caller)
+        finally:
+            set_log_level(logging.INFO)
+        assert caller.debug.call_count > 0
+        assert np.array_equal(out.value, [0.0, 100.0, 200.0])
+        assert not debug_enabled()

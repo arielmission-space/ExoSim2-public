@@ -431,3 +431,45 @@ class TestComputePhotonNoise:
         expected = np.sqrt(test_signal.value) * test_signal.unit
         np.testing.assert_array_almost_equal(result.value, expected.value)
         assert result.unit == expected.unit
+
+
+class TestApertureSum:
+    """aperture_sum gives the aperture_sum of photutils' aperture_photometry."""
+
+    @pytest.mark.parametrize("shape", ["rectangular", "elliptical"])
+    def test_equal_to_aperture_photometry(self, shape):
+        import warnings
+
+        from photutils.aperture import (
+            EllipticalAperture,
+            RectangularAperture,
+            aperture_photometry,
+        )
+
+        from exosim.tasks.radiometric.aperture_photometry import aperture_sum
+
+        data = np.random.default_rng(4).random((30, 40))
+        kind = {"rectangular": RectangularAperture, "elliptical": EllipticalAperture}
+        for centre, a, b in [((20.3, 14.7), 7.2, 5.1), ((2.0, 3.0), 9.0, 9.0)]:
+            aperture = kind[shape](centre, a, b)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # deprecated in photutils 3.1
+                expected = aperture_photometry(data, aperture)["aperture_sum"][0]
+            assert aperture_sum(data, aperture) == expected
+
+    def test_task_keeps_the_units_of_the_focal_plane(self):
+        table = QTable(
+            {
+                "wavelength": [1.0, 2.0] * u.um,
+                "spectral_center": [5.0, 12.0],
+                "spatial_center": [4.0, 4.0],
+                "spectral_size": [3.0, 4.0],
+                "spatial_size": [2.0, 2.0],
+                "aperture_shape": ["rectangular", "elliptical"],
+            }
+        )
+        focal_plane = np.ones((10, 20)) * u.ct / u.s
+        phot = AperturePhotometry()(table=table, focal_plane=focal_plane)
+        assert phot.unit == u.ct / u.s
+        # photutils takes the semi-axes of an ellipse: a = 4, b = 2
+        np.testing.assert_allclose(phot.value, [6.0, np.pi * 4.0 * 2.0])

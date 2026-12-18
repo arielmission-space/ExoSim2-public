@@ -12,6 +12,78 @@ Unreleased changes live as fragments in ``changelog.d/`` and are merged here by
 
 .. scriv-insert-here
 
+.. _changelog-2.4.3:
+
+[2.4.3_] - Transit threads, kTC seed and speed
+==============================================
+
+Added
+-----
+
+- ``write_table`` of the output groups takes ``column_groups`` (default
+  ``True``). With ``False`` only the table is written, without the copy of each
+  column in ``<table>_to_group``; the metadata then cannot be given, since they
+  are written in that group. ArielRad, which removes those groups at the end of
+  a run, saves the time of writing them.
+- ``exosim.log.debug_enabled`` says whether debug messages can be printed with
+  the current log level.
+
+Changed
+-------
+
+These changes make runs faster without changing their results: on the ArielRad3
+target list (128 targets, 32 workers), with ArielRad3's own changes, the run
+goes from 133 s to 63 s, and the output file gives the same numbers.
+
+- ``deposit_prf`` deposits a spectrum lying on one row, on an empty plane with
+  one time step, with a new kernel that handles the rows in blocks, so that the
+  innermost loop runs over contiguous memory. This is the case of the
+  spectrometers, where the deposit took more than half of the time of a target;
+  the new kernel is about five times faster and gives the same plane bit for
+  bit. Any other deposit uses the kernel as before.
+- ``AperturePhotometry`` sums each aperture with
+  ``photutils.aperture.AperturePhotometry`` (photutils 3.1 or later) or with the
+  aperture's ``do_photometry`` (older versions), instead of building the table
+  of ``aperture_photometry`` for every spectral bin. The sums are the same, and
+  the deprecation warnings of photutils 3.1 are gone.
+- ``EstimatePlanetarySignal`` computes the wavelengths in separate processes
+  when ``n_job`` is greater than 1. ``batman`` holds the GIL, so threads did not
+  run at the same time and were slower than one: on the ExoSim example the
+  sub-exposures took 292 s with 1 thread and 483 s with 8. With 8 processes
+  they take 55 s, and the sub-exposures and the NDRs are the same as with 8
+  threads (after the fix of the shared transit parameters).
+- ``populate`` of ``ApplyAstronomicalSignal`` is compiled without
+  ``parallel=True``: with no parallel loop in it, numba only split its short
+  array operations among threads, and the function became slower as threads
+  were added (about 2 s with 1 thread, 25 s with 8, 79 s with 32 on the ExoSim
+  example).
+- ``Signal`` normalises each unit once per process and keeps the result.
+- ``check_units`` and ``PrepareInstantaneousReadOut`` format their debug
+  messages, which can contain whole arrays, only when debug messages are
+  printed.
+- ``store_thing`` looks for strings only in text and object arrays.
+
+Fixed
+-----
+
+- ``EstimatePlanetarySignal`` gives each wavelength its own copy of the
+  ``batman`` parameters. The threads started with ``n_job`` greater than 1
+  shared one object and wrote the radius and the limb darkening of their
+  wavelength into it, so a light curve could be computed with the values of
+  another wavelength. In a test with ``nonlinear`` limb darkening and a radius
+  changing with wavelength, 22 of 64 wavelengths were wrong with 4 threads and
+  the transit depth was off by up to about 1000 ppm, depending on how much the
+  radius changes. We did not see it with ``quadratic`` limb darkening, but the
+  code was the same. Light curves computed with one thread do not change; those
+  computed with more threads since 2.2.0 should be made again if the planet
+  radius or the limb darkening change with wavelength.
+- ``AddKTC`` draws the offset of every ramp from ``RunConfig.random_generator``.
+  The ramps starting inside a chunk took their offset from numba's own random
+  generator, which the seed does not set, so two runs with the same seed gave
+  different NDRs. Now they give the same NDRs. The statistics of the noise do
+  not change, but its values do, so NDRs made with kTC noise are not
+  reproduced bit by bit by this version.
+
 .. _changelog-2.4.2:
 
 [2.4.2_] - Smallest apertures
@@ -923,6 +995,8 @@ Cleaned repository
 .. _2.4.1: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.1
 
 .. _2.4.2: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.2
+
+.. _2.4.3: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.3
 
 .. _keepachangelog: https://keepachangelog.com/en/1.0.0/
 .. _semver: https://semver.org/spec/v2.0.0.html

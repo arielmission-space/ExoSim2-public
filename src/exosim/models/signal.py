@@ -17,6 +17,16 @@ if TYPE_CHECKING:
 
 _invalid_units = "invalid units"
 
+# Normalised units already computed, by unit. A Signal normalises its units
+# every time it is created, and parsing the unit string again each time was a
+# visible part of the time of a run. Two units are the same key only if they
+# have the same hash and compare equal; astropy computes the hash from the
+# scale, the names of the bases and the powers (or from the name, for a named
+# unit), so equal units written differently, such as km and 1000 m, are
+# different keys and keep their own normalisation.
+_NORMALISED_UNITS: dict = {}
+_NORMALISED_UNITS_MAX = 1024
+
 
 class Signal(log.Logger):
     """
@@ -239,6 +249,39 @@ class Signal(log.Logger):
     def _normalize_units(self, unit):
         """
         Normalize units to ensure consistency across operations.
+
+        This method handles problematic unit representations, particularly
+        fractional powers that may not round-trip through string conversion.
+        The result of each unit is kept, so it is computed once per process
+        (see :meth:`_normalize_units_uncached`).
+
+        Parameters
+        ----------
+        unit : astropy.units.Unit or astropy.units.Quantity.unit
+            The unit to normalize
+
+        Returns
+        -------
+        astropy.units.Unit
+            The normalized unit, the same as returned by
+            :meth:`_normalize_units_uncached`
+        """
+        try:
+            return _NORMALISED_UNITS[unit]
+        except KeyError:
+            pass
+        except TypeError:  # not hashable: nothing to keep
+            return self._normalize_units_uncached(unit)
+        normalised = self._normalize_units_uncached(unit)
+        if len(_NORMALISED_UNITS) >= _NORMALISED_UNITS_MAX:
+            _NORMALISED_UNITS.clear()
+        _NORMALISED_UNITS[unit] = normalised
+        return normalised
+
+    def _normalize_units_uncached(self, unit):
+        """
+        Normalize units to ensure consistency across operations, without
+        looking at the units already normalised.
 
         This method handles problematic unit representations, particularly
         fractional powers that may not round-trip through string conversion.

@@ -40,6 +40,7 @@ from .logger import Logger
 from .structlog_config import (
     ExoSimLogger,
     configure_structlog,
+    debug_enabled,
     disable_logging,
     enable_logging,
     with_logger,
@@ -168,6 +169,7 @@ __all__ = [
     "Logger",
     "add_log_file",
     "configure_logging",
+    "debug_enabled",
     "disable_logging",
     "enable_logging",
     "set_log_level",

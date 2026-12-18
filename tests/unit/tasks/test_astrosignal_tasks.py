@@ -514,3 +514,63 @@ def batman_model(parameters, input_timeline, rp=0):
         out_model[i] = m.light_curve(params)
 
     return out_model
+
+
+class TestPlanetarySignalThreads:
+    """The transit model must not depend on the number of threads."""
+
+    def test_threads_give_the_serial_light_curves(self, tmp_path):
+        """
+        Each wavelength gets its own radius and limb darkening with any ``n_job``.
+
+        The planet radius changes with wavelength and the limb darkening is
+        ``nonlinear``, the case in which threads sharing one parameter object
+        gave some wavelengths the radius of another one. Every light curve is
+        compared with ``batman`` run directly with the radius of that
+        wavelength, and the run with 8 threads with the serial one.
+        """
+        pytest.importorskip("batman")
+        from exosim.utils import RunConfig
+
+        wl_grid = np.linspace(1, 4, 32) * u.um
+        # the radius is given on the same grid, so the task reads it unchanged
+        rp = 0.12 + 0.002 * np.sin(6 * wl_grid.value)
+        rp_file = tmp_path / "rp.csv"
+        rp_file.write_text(
+            "wavelength,rp/rs\n"
+            + "\n".join(
+                f"{w!r},{r!r}"
+                for w, r in zip(wl_grid.value.tolist(), rp.tolist(), strict=True)
+            )
+        )
+        planet = {
+            "t0": 4 * u.hour,
+            "period": 3.525 * u.day,
+            "sma": 8.81,
+            "inc": 86.71 * u.deg,
+            "ecc": 0.0,
+            "w": 0 * u.deg,
+            "rp": str(rp_file),
+            "limb_darkening": "nonlinear",
+            "limb_darkening_coefficients": "[0.5, -0.1, 0.4, -0.2]",
+        }
+        timeline = np.linspace(0, 8, 1200) * u.hr
+
+        n_job = RunConfig.n_job
+        models = {}
+        try:
+            for n in (1, 8):
+                RunConfig.n_job = n
+                models[n] = EstimatePlanetarySignal()(
+                    timeline=timeline,
+                    wl_grid=wl_grid,
+                    ch_parameters={},
+                    source_parameters={"planet": dict(planet)},
+                )
+        finally:
+            RunConfig.n_job = n_job
+
+        new_timeline, serial = models[1]
+        reference = batman_model(planet, new_timeline.to(u.s), rp=rp)
+        np.testing.assert_allclose(serial, reference, rtol=1e-12, atol=0)
+        np.testing.assert_array_equal(models[8][1], serial)

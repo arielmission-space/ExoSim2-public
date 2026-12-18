@@ -1,6 +1,8 @@
 import astropy.units as u
 import numpy as np
 
+from exosim.log.structlog_config import debug_enabled
+
 
 def check_units(input_data, desired_units, calling_class=None, force=False):
     """
@@ -27,6 +29,11 @@ def check_units(input_data, desired_units, calling_class=None, force=False):
     UnitConversionError
         if it cannot convert the original units into the desired ones
     """
+
+    # the debug messages below format the whole input: skip them, and the
+    # time they take on large arrays, when they would not be printed
+    if calling_class and not debug_enabled():
+        calling_class = None
 
     def _has_no_unit(_input_data, _desired_units, _force):
         """If input has no unit, it assigns the desired one, if force is True,

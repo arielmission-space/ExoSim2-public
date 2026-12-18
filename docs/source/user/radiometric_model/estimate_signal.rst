@@ -68,7 +68,10 @@ The default
 :class:`~exosim.tasks.radiometric.computeSignalsChannel.ComputeSignalsChannel`
 task reads the centres, the sizes and the shapes of the apertures from the
 radiometric table, and uses them to run the aperture photometry with
-:func:`photutils.aperture.aperture_photometry`.
+photutils, with the exact overlap of each pixel and the aperture. The sum is
+the ``aperture_sum`` of :func:`photutils.aperture.aperture_photometry`, which
+is deprecated since photutils 3.1: from that version ExoSim uses
+:class:`photutils.aperture.AperturePhotometry`.
 
 
 Foreground sub-focal-plane signals

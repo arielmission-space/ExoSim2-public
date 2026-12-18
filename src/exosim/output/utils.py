@@ -45,7 +45,9 @@ def store_thing(output, key, item):
     elif isinstance(item, float | int | np.int64 | np.float64):
         output.write_scalar(key, item)
     elif isinstance(item, np.ndarray):
-        if True in [isinstance(x, str) for x in item]:
+        # only text and object arrays can hold strings: numeric arrays are not
+        # scanned element by element
+        if item.dtype.kind in "OU" and any(isinstance(x, str) for x in item):
             output.write_string_array(key, item)
         else:
             output.write_array(key, item)

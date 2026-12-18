@@ -93,7 +93,13 @@ class HDF5OutputGroup(output.OutputGroup):
         table: Table | QTable,
         metadata: dict | None = None,
         replace: bool = False,
+        column_groups: bool = True,
     ) -> None:
+        if metadata and not column_groups:
+            raise ValueError(
+                "the metadata of a table are written in its column groups: "
+                "they need column_groups=True"
+            )
         if replace and str(table_name) in self._entry:
             del self._entry[str(table_name)]
             with contextlib.suppress(KeyError):
@@ -114,6 +120,8 @@ class HDF5OutputGroup(output.OutputGroup):
             str(table_name) + "." + META_KEY, data=header_encoded
         )
 
+        if not column_groups:
+            return
         tg = self._entry.create_group(f"{table_name!s}_to_group")
         for col in table.colnames:
             tg_c = tg.create_group(str(col))

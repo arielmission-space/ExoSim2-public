@@ -1,3 +1,4 @@
+import copy
 import importlib.util
 import json
 
@@ -152,10 +153,10 @@ class EstimatePlanetarySignal(EstimateAstronomicalSignal):
 
         # iterate over the wavelength grid
         self.debug("computing the transit model")
-        out_model_list = Parallel(n_jobs=RunConfig.n_job, require="sharedmem")(
-            delayed(self._compute_transit_model)(
-                i, rp, ldc, timeline, params, transittype
-            )
+        # one process for each job (joblib's default backend): batman holds the
+        # GIL, so threads did not run at the same time
+        out_model_list = Parallel(n_jobs=RunConfig.n_job)(
+            delayed(transit_light_curve)(i, rp, ldc, timeline, params, transittype)
             for i in tqdm(
                 range(wl_grid.size),
                 total=wl_grid.size,
@@ -299,7 +300,8 @@ class EstimatePlanetarySignal(EstimateAstronomicalSignal):
 
     def _compute_transit_model(self, i, rp, ldc, timeline, params, transittype):
         """
-        Compute the transit model for a single wavelength index.
+        Compute the transit model for a single wavelength index, with
+        :func:`transit_light_curve`.
 
         Parameters
         ----------
@@ -312,7 +314,7 @@ class EstimatePlanetarySignal(EstimateAstronomicalSignal):
         timeline : astropy.units.Quantity
             Timeline reduced to the transit duration.
         params : batman.TransitParams
-            Transit parameters.
+            Transit parameters, not modified.
         transittype : str
             Type of transit (e.g. 'primary').
 
@@ -321,11 +323,49 @@ class EstimatePlanetarySignal(EstimateAstronomicalSignal):
         np.ndarray
             The computed light curve for the given wavelength.
         """
-        params.rp = rp[i]  # Set planet radius for the current wavelength
-        if ldc.ndim == 2:
-            params.u = list(ldc[:, i])
-        else:
-            params.u = ldc
-        # Initialise batman model and compute light curve
-        m = batman.TransitModel(params, timeline, transittype=transittype)
-        return m.light_curve(params)
+        return transit_light_curve(i, rp, ldc, timeline, params, transittype)
+
+
+def transit_light_curve(i, rp, ldc, timeline, params, transittype):
+    """
+    Light curve of the transit at one wavelength, computed with ``batman``.
+
+    It is a function of the module, not a method, so that
+    :class:`EstimatePlanetarySignal` can send it to other processes: ``batman``
+    holds the GIL, so threads computing the wavelengths at the same time were
+    slower than one thread alone.
+
+    Parameters
+    ----------
+    i : int
+        Wavelength index.
+    rp : np.ndarray
+        Planet radius for each wavelength, in units of the stellar radius.
+    ldc : np.ndarray
+        Limb darkening coefficients: one set for all wavelengths (1D), or one
+        column for each wavelength (2D).
+    timeline : astropy.units.Quantity
+        Times at which the light curve is computed.
+    params : batman.TransitParams
+        Transit parameters. They are copied, not modified: the same object is
+        given to every wavelength.
+    transittype : str
+        Type of transit (e.g. 'primary').
+
+    Returns
+    -------
+    np.ndarray
+        The relative flux of the star at each time.
+    """
+    # A copy for each wavelength: if the threads shared one object, one of
+    # them could change rp or u while batman was reading them for another
+    # wavelength, and that light curve would have the wrong radius.
+    params = copy.copy(params)
+    params.rp = rp[i]  # Set planet radius for the current wavelength
+    if ldc.ndim == 2:
+        params.u = list(ldc[:, i])
+    else:
+        params.u = ldc
+    # Initialise batman model and compute light curve
+    m = batman.TransitModel(params, timeline, transittype=transittype)
+    return m.light_curve(params)

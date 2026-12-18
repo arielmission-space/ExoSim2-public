@@ -149,3 +149,32 @@ class TestAdvancedApplyAstronomicalSignalPatterns:
 
         assert hasattr(mock_signal, "data")
         assert hasattr(mock_signal, "wavelength")
+
+
+def test_populate_matches_a_direct_sum():
+    """populate adds psf * model * weight of every NDR to the columns its PSF
+    covers, clipped at the edges of the detector."""
+    from exosim.tasks.astrosignal.apply_astronomical_signal import populate
+
+    rng = np.random.default_rng(2)
+    n_ndr, n_time, width, n_cols = 6, 4, 5, 20
+    j0 = np.array([-2, 0, 3, 9, 16, 18])  # partly off both edges
+    psf = rng.random((2, n_ndr, width))
+    psf_index = np.array([0, 1, 1, 0])
+    model = rng.random((n_ndr, n_time))
+    weights = rng.random(n_ndr)
+
+    out, norm = populate(j0, psf, psf_index, n_cols, model, weights)
+
+    exp_out = np.zeros((n_time, n_cols))
+    exp_norm = np.zeros((n_time, n_cols))
+    for k in range(n_ndr):
+        for t in range(n_time):
+            for j in range(width):
+                col = j0[k] + j
+                if 0 <= col < n_cols:
+                    p = psf[psf_index[t], k, j]
+                    exp_out[t, col] += p * model[k, t] * weights[k]
+                    exp_norm[t, col] += p * weights[k]
+    np.testing.assert_allclose(out, exp_out, rtol=1e-14)
+    np.testing.assert_allclose(norm, exp_norm, rtol=1e-14)

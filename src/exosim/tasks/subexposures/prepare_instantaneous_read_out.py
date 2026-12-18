@@ -3,6 +3,7 @@ import numpy as np
 from numba import jit, prange
 
 import exosim.output as output
+from exosim.log import debug_enabled
 from exosim.tasks.subexposures.compute_reading_scheme import ComputeReadingScheme
 from exosim.tasks.subexposures.estimate_ch_jitter import EstimateChJitter
 from exosim.tasks.task import Task
@@ -219,8 +220,9 @@ class PrepareInstantaneousReadOut(Task):
                 }
             )
 
-        for k, v in self.store_dict.items():
-            self.debug(f"{k}: {v}")
+        if debug_enabled():  # the values include arrays as long as the run
+            for k, v in self.store_dict.items():
+                self.debug(f"{k}: {v}")
 
         if issubclass(output_file.__class__, output.Output):
             output_file.store_dictionary(

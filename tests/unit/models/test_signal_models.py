@@ -543,3 +543,38 @@ class TestSignalAdvancedFeatures:
         # Signal class doesn't validate grid size compatibility
         assert signal.data.shape == (3, 1, 8)
         assert signal.spectral.shape == (5,)
+
+
+class TestNormalisedUnitsCache:
+    """The normalised units are kept, and give what the parsing gives."""
+
+    def test_cached_result_equals_the_uncached_one(self):
+        from exosim.models import signal as signal_module
+
+        signal = Signal(spectral=np.array([1, 2, 3]) * u.um, data=np.ones((3, 1, 1)))
+        signal_module._NORMALISED_UNITS.clear()
+        for unit in (u.m, u.Unit("W / (m**2 um)"), u.hr**0.5, u.Unit(""), None):
+            first = signal._normalize_units(unit)
+            again = signal._normalize_units(unit)
+            assert again is first
+            assert first == signal._normalize_units_uncached(unit)
+            assert (
+                first.to_string() == signal._normalize_units_uncached(unit).to_string()
+            )
+
+    def test_equal_units_written_differently_keep_their_own_form(self):
+        signal = Signal(spectral=np.array([1, 2, 3]) * u.um, data=np.ones((3, 1, 1)))
+        km = signal._normalize_units(u.km)
+        thousand_m = signal._normalize_units(u.Unit(1000 * u.m))
+        assert km.to_string() == "km"
+        assert thousand_m.to_string() == "1000 m"
+
+    def test_the_cache_is_bounded(self, monkeypatch):
+        from exosim.models import signal as signal_module
+
+        signal = Signal(spectral=np.array([1, 2, 3]) * u.um, data=np.ones((3, 1, 1)))
+        monkeypatch.setattr(signal_module, "_NORMALISED_UNITS_MAX", 2)
+        signal_module._NORMALISED_UNITS.clear()
+        for unit in (u.m, u.s, u.kg, u.K):
+            signal._normalize_units(unit)
+        assert len(signal_module._NORMALISED_UNITS) <= 2
