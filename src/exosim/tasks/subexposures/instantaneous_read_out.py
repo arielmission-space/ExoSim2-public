@@ -1,6 +1,3 @@
-import copy
-from copy import deepcopy
-
 import astropy.units as u
 import numpy as np
 from numba import jit, prange
@@ -12,10 +9,188 @@ from exosim.utils.iterators import iterate_over_chunks
 from exosim.utils.operations import operate_over_axis
 
 
+@jit(nopython=True, cache=True)
+def add_jittered_frames(
+    frame: np.ndarray,
+    osf: int,
+    start: int,
+    end: int,
+    x_jit: np.ndarray,
+    y_jit: np.ndarray,
+    out: np.ndarray,
+) -> None:
+    """
+    Adds to each pixel of ``out`` the focal plane seen at each jitter position.
+
+    At the jitter position ``k`` the pixel ``(y, x)`` sees the sub-pixel
+    ``(osf * y + osf // 2 + y_jit[k], osf * x + osf // 2 + x_jit[k])`` of the
+    focal plane. Positions outside the focal plane wrap around to the opposite
+    side, once: the offsets must be smaller than the focal plane.
+
+    The jitter positions are the outer loop, so that each step reads the focal
+    plane row by row, which is much faster than collecting all the positions
+    of one pixel before moving to the next. Every pixel still gets the same
+    additions in the same order, so the result does not depend on this choice.
+
+    Parameters
+    ----------
+    frame: :class:`~numpy.ndarray`
+        2D focal plane (spatial, spectral), oversampled by ``osf``
+    osf: int
+        number of sub-pixels per pixel side
+    start: int
+        first jitter position to add
+    end: int
+        jitter position to stop at, not included
+    x_jit: :class:`~numpy.ndarray`
+        integer offsets along the spectral direction, in sub-pixels
+    y_jit: :class:`~numpy.ndarray`
+        integer offsets along the spatial direction, in sub-pixels
+    out: :class:`~numpy.ndarray`
+        2D array of pixels (spatial, spectral), changed in place
+
+    Examples
+    --------
+    >>> out = np.zeros((1, 2))
+    >>> offsets = np.array([0, 1])
+    >>> frame = np.arange(18.0).reshape(3, 6)
+    >>> add_jittered_frames(
+    ...     frame, 3, 0, 2, offsets, np.zeros(2, int), out
+    ... )
+    >>> out
+    array([[15., 21.]])
+    """
+    n_rows, n_cols = frame.shape
+    centre = int(osf // 2)
+    cols = np.empty(out.shape[1], np.int64)
+
+    for idx in range(start, end):
+        # sub-pixel column seen by each pixel at this jitter position
+        for x in range(out.shape[1]):
+            col = x_jit[idx] + centre + x * osf
+            if col < 0:
+                col += n_cols
+            elif col >= n_cols:
+                col -= n_cols
+            cols[x] = col
+
+        for y in range(out.shape[0]):
+            row = y_jit[idx] + centre + y * osf
+            if row < 0:
+                row += n_rows
+            elif row >= n_rows:
+                row -= n_rows
+            for x in range(out.shape[1]):
+                out[y, x] = out[y, x] + frame[row, cols[x]]
+
+
+@jit(nopython=True, cache=True)
+def split_subpixels(frame: np.ndarray, osf: int) -> np.ndarray:
+    """
+    Rearranges an oversampled frame by position inside the pixel.
+
+    The pixels seen at one jitter position are ``osf`` sub-pixels apart in the
+    frame. Here they are next to each other in memory, so adding them up is much
+    faster (see :func:`add_jittered_planes`).
+
+    Parameters
+    ----------
+    frame: :class:`~numpy.ndarray`
+        oversampled focal plane, ``(n_rows, n_cols)``, both multiples of ``osf``
+    osf: int
+        sub-pixels per pixel
+
+    Returns
+    -------
+    :class:`~numpy.ndarray`
+        array ``planes`` of shape ``(osf, osf, n_rows // osf, n_cols // osf)``,
+        with ``planes[i, j, y, x] = frame[y * osf + i, x * osf + j]``
+
+    Examples
+    --------
+    >>> split_subpixels(np.arange(8.0).reshape(2, 4), 2)[0, 1]
+    array([[1., 3.]])
+    """
+    ny, nx = frame.shape[0] // osf, frame.shape[1] // osf
+    planes = np.empty((osf, osf, ny, nx), dtype=np.float64)
+    for y in range(ny):
+        for i in range(osf):
+            for x in range(nx):
+                for j in range(osf):
+                    planes[i, j, y, x] = frame[y * osf + i, x * osf + j]
+    return planes
+
+
+@jit(nopython=True, cache=True)
+def add_jittered_planes(
+    planes: np.ndarray,
+    start: int,
+    end: int,
+    x_jit: np.ndarray,
+    y_jit: np.ndarray,
+    out: np.ndarray,
+) -> None:
+    """
+    Same sum as :func:`add_jittered_frames`, on a frame rearranged with
+    :func:`split_subpixels`.
+
+    Every pixel gets the same additions in the same order, so the result is the
+    same bit for bit. Positions outside the focal plane wrap around to the
+    opposite side.
+
+    Parameters
+    ----------
+    planes: :class:`~numpy.ndarray`
+        output of :func:`split_subpixels`
+    start: int
+        first jitter position to add
+    end: int
+        jitter position to stop at, not included
+    x_jit: :class:`~numpy.ndarray`
+        spectral jitter offsets, in sub-pixels (integers)
+    y_jit: :class:`~numpy.ndarray`
+        spatial jitter offsets, in sub-pixels (integers)
+    out: :class:`~numpy.ndarray`
+        frame the sum is added to, in place, ``(n_rows // osf, n_cols // osf)``
+
+    Examples
+    --------
+    >>> out = np.zeros((1, 2))
+    >>> planes = split_subpixels(np.arange(18.0).reshape(3, 6), 3)
+    >>> add_jittered_planes(
+    ...     planes, 0, 2, np.array([0, 1]), np.zeros(2, int), out
+    ... )
+    >>> out
+    array([[15., 21.]])
+    """
+    osf, _, ny, nx = planes.shape
+    centre = osf // 2
+    for idx in range(start, end):
+        # an offset is a whole number of pixels plus a position in the pixel;
+        # the divisions round down, so this holds for negative offsets too
+        col = x_jit[idx] + centre
+        row = y_jit[idx] + centre
+        j, i = col % osf, row % osf
+        shift_x = (col // osf) % nx
+        shift_y = (row // osf) % ny
+        # pixels from here on are read from the opposite side
+        wrap = nx - shift_x
+        for y in range(ny):
+            source = planes[i, j, (y + shift_y) % ny]
+            # slices with the same index on both sides, so that the compiler
+            # can add several pixels at once
+            seen, target = source[shift_x:], out[y, :wrap]
+            for x in range(wrap):
+                target[x] += seen[x]
+            seen, target = source[:shift_x], out[y, wrap:]
+            for x in range(shift_x):
+                target[x] += seen[x]
+
+
 class InstantaneousReadOut(Task):
     """
     This task implements the instantaneous read out.
-    It loads the readout configuration from a dictionary that is produced by :class:`~exosim.tasks.subexposures.prepareInstantaneousReadOut.PrepareInstantaneousReadOut`.
+    It loads the readout configuration from a dictionary that is produced by :class:`~exosim.tasks.subexposures.prepare_instantaneous_read_out.PrepareInstantaneousReadOut`.
     Then it creates the sub-exposure datacube, with sub-exposure for each NDRs in the ramp sampling scheme.
     Each of these sub-exposures collects more simulation steps, which have their own jitter offset.
     This Task iterates over the time steps to jitter the focal plane and pile it to the appropriate sub-exposure.
@@ -67,7 +242,7 @@ class InstantaneousReadOut(Task):
         output_file = self.get_task_param("output_file")
         dataset_name = self.get_task_param("dataset_name")
 
-        focal = copy.deepcopy(focal_plane.data.astype(np.float64))
+        focal = focal_plane.data.astype(np.float64)
         base_osf = focal_plane.metadata["oversampling"]
 
         ndr_integration_times = readout_parameters["ndr_integration_times"]
@@ -76,7 +251,6 @@ class InstantaneousReadOut(Task):
         start_index = readout_parameters["ndr_start_cumulative_sequence"].astype(int)
         end_index = readout_parameters["ndr_end_cumulative_sequence"].astype(int)
         saveMemory = self.get_task_param("slicing")
-        # saveMemory=True
         out = Counts(
             spectral=focal_plane.spectral[int(base_osf // 2) :: base_osf]
             * focal_plane.spectral_units,
@@ -112,6 +286,8 @@ class InstantaneousReadOut(Task):
             y_jit = self.round_to_subpixel(y_jit)
             x_jit = self.round_to_subpixel(x_jit)
 
+            force_conservation = bool(parameters.get("force_power_conservation"))
+
             if saveMemory:
                 """
                 debug=False
@@ -146,24 +322,16 @@ class InstantaneousReadOut(Task):
                         (start_index[chunk[0]].shape[0], yshape, xshape),
                         dtype=np.float64,
                     )
-                    # focal:       (3420, 192, 1068)
-                    # chunk          274,  64,  356
-                    # time_line     (7856, 64,  356 )
-                    # iterate over the timeline sub-exposureA
+                    # one jittered frame per sub-exposure of the chunk, at the
+                    # pixel resolution (the focal plane is oversampled)
                     t_cache = -1
                     fp_cache = None
                     time_line_slice = None
-                    """
-                    ndrs=prange(start_index[chunk[0]].shape[0])
-                    message="chunk iteration: ndr %i-%i , t= %i -%i "%(ndrs.start,ndrs.stop-1,fp_time[chunk[0]][ndrs.start], fp_time[chunk[0]][ndrs.stop-1] )
-                    self.info(message)
-                    """
 
-                    for ndr in prange(start_index[chunk[0]].shape[0]):
+                    for ndr in range(start_index[chunk[0]].shape[0]):
                         # select the focal plane at the right time
                         t = fp_time[chunk[0]][ndr]
 
-                        # print (" ndr=",ndr, "t=",t, end='\r')
                         fp_slice = focal[t, ...]
 
                         if t == t_cache:
@@ -175,31 +343,26 @@ class InstantaneousReadOut(Task):
                                 fp = fp_slice
                             t_cache = t
                             fp_cache = fp
-                        """
-                        if debug:
-                           fp_slice_test= new_focal[t]
-
-                           message="Total difference sliced focal plane ndr=%i t=%i difference =%g"%(ndr,t,np.nansum(fp-fp_slice_test))
-                           self.info(message)
-                           print (" fp.shape=", fp.shape)
-                        """
                         time_line_slice = self.jittering_the_focalplane_by_slice(
                             fp,
                             osf,
                             start_index[chunk[0]],
                             end_index[chunk[0]],
-                            x_jit,  # TODO: check if this is correct: is it correct to use chunks?
+                            x_jit,  # whole timeline: the indexes above are absolute positions on it
                             y_jit,
                             fp_time[chunk[0]],
                             time_line[ndr, ...],
                             ndr,
                         )
                         time_line[ndr, ...] = time_line_slice
-                    # dset=   time_line[chunk[0]]
 
+                    if not force_conservation:
+                        time_line = operate_over_axis(
+                            time_line, ndr_integration_times[chunk[0]].value, 0, "*"
+                        )
                     out.dataset[chunk] = time_line
 
-                    out.output.flush()
+                out.output.flush()
             else:
                 # apply jitter magnification
                 if mag != 1:
@@ -207,8 +370,7 @@ class InstantaneousReadOut(Task):
 
                     # resampling the focal plane and replace it with a new array
                     new_focal = [self.oversample(fp, mag, base_osf) for fp in focal]
-                    # focal = np.array(new_focal)
-                    focal = copy.deepcopy(np.array(new_focal))
+                    focal = np.array(new_focal)
 
                     self.debug(f"focal plane resampled: new shape {focal.shape}")
                 self.info(
@@ -224,32 +386,37 @@ class InstantaneousReadOut(Task):
                         osf,
                         start_index[chunk[0]],
                         end_index[chunk[0]],
-                        x_jit,  # TODO: check if this is correct: is it correct to use chunks?
+                        x_jit,  # whole timeline: the indexes above are absolute positions on it
                         y_jit,
                         fp_time[chunk[0]],
                     )
+                    if not force_conservation:
+                        dset = operate_over_axis(
+                            dset, ndr_integration_times[chunk[0]].value, 0, "*"
+                        )
                     out.dataset[chunk] = dset
 
-                    out.output.flush()
+                out.output.flush()
 
-            # Here we force the power conservation, if the user enabled the option
-            if parameters.get("force_power_conservation"):
+            # When power conservation is requested, apply it on the averaged
+            # jittered frames before multiplying by the integration times.
+            if force_conservation:
                 self.warning("forcing power conservation")
                 self.force_power_conservation(
                     out, parameters, focal_plane, fp_time, base_osf
                 )
 
-            # applying integtation time to the jittered focal planes
-            for chunk in iterate_over_chunks(
-                out.dataset,
-                desc="applying integration time {}".format(parameters["value"]),
-            ):
-                dset = out.dataset[chunk]
-                dset = operate_over_axis(
-                    dset, ndr_integration_times[chunk[0]].value, 0, "*"
-                )
+                # applying integration time to the jittered focal planes
+                for chunk in iterate_over_chunks(
+                    out.dataset,
+                    desc="applying integration time {}".format(parameters["value"]),
+                ):
+                    dset = out.dataset[chunk]
+                    dset = operate_over_axis(
+                        dset, ndr_integration_times[chunk[0]].value, 0, "*"
+                    )
 
-                out.dataset[chunk] = dset
+                    out.dataset[chunk] = dset
 
                 out.output.flush()
 
@@ -257,7 +424,7 @@ class InstantaneousReadOut(Task):
             self.info(
                 "no jitter in {} for {}".format(dataset_name, parameters["value"])
             )
-            focal = deepcopy(
+            focal = np.array(
                 focal_plane.data[
                     :, int(base_osf // 2) :: base_osf, int(base_osf // 2) :: base_osf
                 ]
@@ -274,7 +441,7 @@ class InstantaneousReadOut(Task):
 
                 out.dataset[chunk] = dset
 
-                out.output.flush()
+            out.output.flush()
 
         self.set_output(out)
 
@@ -317,7 +484,7 @@ class InstantaneousReadOut(Task):
 
             out.dataset[chunk] = dset
 
-            out.output.flush()
+        out.output.flush()
 
         self.store_dict.update(
             {"median_power": desired_power, "total_power": total_power}
@@ -415,7 +582,7 @@ class InstantaneousReadOut(Task):
         return fn(yout, xout)
 
     @staticmethod
-    @jit(nopython=True, parallel=True)
+    @jit(nopython=True, parallel=True, cache=True)
     def jittering_the_focalplane_by_slice(
         fp: np.array,
         osf: int,
@@ -430,41 +597,14 @@ class InstantaneousReadOut(Task):
         """
         Same as jittering_the_focalplane but to operate only on a single slice fp
         """
-        # iterate over the timeline sub-exposures
-        j = int(osf // 2)  # starting index for spatial direction
-        # iterate over the spatial direction
-        for y in range(time_line_slice.shape[0]):
-            i = int(osf // 2)  # starting index for spectral direction
-            # iterate over the spectral direction
-            for x in range(time_line_slice.shape[1]):
-                # iterate over the jitter indices
-                for idx in range(start_index[ndr], end_index[ndr]):
-                    # selecting the jitter offset indices
-                    j_jit = y_jit[idx] + j
-                    i_jit = x_jit[idx] + i
-
-                    # if negative index, then roll the array
-                    if i_jit < 0:
-                        i_jit = i_jit + fp.shape[1]
-                    elif i_jit >= fp.shape[1]:
-                        i_jit = i_jit - fp.shape[1]
-
-                    if j_jit < 0:
-                        j_jit = j_jit + fp.shape[0]
-                    elif j_jit >= fp.shape[0]:
-                        j_jit = j_jit - fp.shape[0]
-
-                    # if negative index, then roll the array
-                    time_line_slice[y, x] = time_line_slice[y, x] + fp[j_jit, i_jit]
-                # move to the next pixel in the spectral direction
-                i = i + osf
-            # move to the next pixel in the spatial direction
-            j = j + osf
+        add_jittered_frames(
+            fp, osf, start_index[ndr], end_index[ndr], x_jit, y_jit, time_line_slice
+        )
         # divide by the number of jitter positions added
         return time_line_slice / (end_index[ndr] - start_index[ndr])
 
     @staticmethod
-    @jit(nopython=True, parallel=True)
+    @jit(nopython=True, parallel=True, cache=True)
     def jittering_the_focalplane(
         fp: np.array,
         osf: int,
@@ -483,48 +623,49 @@ class InstantaneousReadOut(Task):
             ),
             dtype=np.float64,
         )
+        n_ndr = start_index.shape[0]
+        # the wrap-around keeps the position in the pixel only if the plane has
+        # a whole number of pixels
+        whole = fp.shape[1] % osf == 0 and fp.shape[2] % osf == 0
+        if n_ndr > 0 and whole:
+            # rearrange once each focal plane used here: indexes of the focal
+            # planes in use, and position of each sub-exposure's plane among them
+            times = np.unique(_fp_time[:n_ndr])
+            which = np.searchsorted(times, _fp_time[:n_ndr])
+            planes = np.empty(
+                (times.shape[0], osf, osf, time_line.shape[1], time_line.shape[2]),
+                dtype=np.float64,
+            )
+            for k in prange(times.shape[0]):
+                planes[k] = split_subpixels(fp[times[k]], osf)
+            for ndr in prange(n_ndr):
+                start, end = start_index[ndr], end_index[ndr]
+                add_jittered_planes(
+                    planes[which[ndr]], start, end, x_jit, y_jit, time_line[ndr]
+                )
+                # divide by the number of jitter positions added
+                time_line[ndr] = time_line[ndr] / (end - start)
+            return time_line
+
         # iterate over the timeline sub-exposures
         for ndr in prange(start_index.shape[0]):
             # select the focal plane at the right time
             t = _fp_time[ndr]
-
-            j = int(osf // 2)  # starting index for spatial direction
-            # iterate over the spatial direction
-            for y in range(time_line.shape[1]):
-                i = int(osf // 2)  # starting index for spectral direction
-                # iterate over the spectral direction
-                for x in range(time_line.shape[2]):
-                    # iterate over the jitter indices
-                    for idx in range(start_index[ndr], end_index[ndr]):
-                        # selecting the jitter offset indices
-                        j_jit = y_jit[idx] + j
-                        i_jit = x_jit[idx] + i
-
-                        # if negative index, then roll the array
-                        if i_jit < 0:
-                            i_jit = i_jit + fp.shape[2]
-                        elif i_jit >= fp.shape[2]:
-                            i_jit = i_jit - fp.shape[2]
-
-                        if j_jit < 0:
-                            j_jit = j_jit + fp.shape[1]
-                        elif j_jit >= fp.shape[1]:
-                            j_jit = j_jit - fp.shape[1]
-
-                        # if negative index, then roll the array
-                        time_line[ndr, y, x] = (
-                            time_line[ndr, y, x] + fp[t, j_jit, i_jit]
-                        )
-                    # move to the next pixel in the spectral direction
-                    i = i + osf
-                # move to the next pixel in the spatial direction
-                j = j + osf
+            add_jittered_frames(
+                fp[t],
+                osf,
+                start_index[ndr],
+                end_index[ndr],
+                x_jit,
+                y_jit,
+                time_line[ndr],
+            )
             # divide by the number of jitter positions added
             time_line[ndr] = time_line[ndr] / (end_index[ndr] - start_index[ndr])
         return time_line
 
     @staticmethod
-    @jit(nopython=True, parallel=True)
+    @jit(nopython=True, parallel=True, cache=True)
     def replicating_the_focalplane(
         fp: np.ndarray, index: np.ndarray, fp_time: np.ndarray
     ) -> np.ndarray:

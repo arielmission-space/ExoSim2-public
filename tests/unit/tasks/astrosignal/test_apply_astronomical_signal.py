@@ -178,3 +178,44 @@ def test_populate_matches_a_direct_sum():
                     exp_norm[t, col] += p * weights[k]
     np.testing.assert_allclose(out, exp_out, rtol=1e-14)
     np.testing.assert_allclose(norm, exp_norm, rtol=1e-14)
+
+
+def test_populate_time_invariant_psf_matches_a_direct_sum():
+    """Time-invariant populate branch (psf.shape[0] == 1) matches a direct sum including edge clipping."""
+    from exosim.tasks.astrosignal.apply_astronomical_signal import populate
+
+    rng = np.random.default_rng(9)
+    n_ndr, n_time, width, n_cols = 6, 5, 5, 20
+    j0 = np.array([-2, 0, 4, 10, 16, 18])
+    psf = rng.random((1, n_ndr, width))
+    psf_index = np.zeros(n_time, dtype=np.int64)
+    model = rng.random((n_ndr, n_time))
+    weights = rng.random(n_ndr)
+
+    out, norm = populate(j0, psf, psf_index, n_cols, model, weights)
+
+    exp_out = np.zeros((n_time, n_cols))
+    exp_norm = np.zeros((n_time, n_cols))
+    for k in range(n_ndr):
+        for t in range(n_time):
+            for j in range(width):
+                col = j0[k] + j
+                if 0 <= col < n_cols:
+                    p = psf[0, k, j]
+                    exp_out[t, col] += p * model[k, t] * weights[k]
+                    exp_norm[t, col] += p * weights[k]
+    np.testing.assert_allclose(out, exp_out, rtol=1e-14)
+    np.testing.assert_allclose(norm, exp_norm, rtol=1e-14)
+
+
+def test_populate_uses_the_psf_of_a_single_time_step():
+    """A chunk with one sub-exposure uses the PSF of that time, not the first."""
+    from exosim.tasks.astrosignal.apply_astronomical_signal import populate
+
+    psf = np.stack([np.full((1, 3), 1.0), np.full((1, 3), 2.0)])
+    args = (np.array([0]), psf)
+    one, one_norm = populate(*args, np.array([1]), 3, np.ones((1, 1)), np.ones(1))
+    two, two_norm = populate(*args, np.array([0, 1]), 3, np.ones((1, 2)), np.ones(1))
+    np.testing.assert_array_equal(one[0], two[1])
+    np.testing.assert_array_equal(one_norm[0], two_norm[1])
+    np.testing.assert_array_equal(one[0], 2.0)

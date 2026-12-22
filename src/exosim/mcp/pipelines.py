@@ -50,18 +50,30 @@ _FALLBACK_PIPELINES = {
 # long. Longer runs are polled with get_job_status.
 MAX_WAIT_SECONDS = 50.0
 
-# Dynamically discover pipelines from exosim.recipes
-# Falls back to hardcoded definitions if discovery fails
-try:
-    PIPELINES = discover_recipes()
-    # If discovery succeeded but returned empty, use fallback
-    if not PIPELINES:
-        PIPELINES = _FALLBACK_PIPELINES
-except Exception as _exc:
-    # If discovery failed for any reason, use fallback but keep the cause so
-    # that capabilities() / list_pipelines() can report it.
-    record_discovery_error(_exc, "exosim.recipes")
-    PIPELINES = _FALLBACK_PIPELINES
+# Dynamically discover pipelines from exosim.recipes on first access so
+# importing exosim.mcp.pipelines does not eagerly import the scientific stack.
+_PIPELINES: dict[str, PipelineDefinition] | None = None
+
+
+def _get_pipelines() -> dict[str, PipelineDefinition]:
+    """Return discovered pipeline definitions, falling back on error."""
+    global _PIPELINES
+    if _PIPELINES is not None:
+        return _PIPELINES
+    try:
+        _PIPELINES = discover_recipes() or _FALLBACK_PIPELINES
+    except Exception as _exc:
+        # If discovery failed for any reason, use fallback but keep the cause so
+        # that capabilities() / list_pipelines() can report it.
+        record_discovery_error(_exc, "exosim.recipes")
+        _PIPELINES = _FALLBACK_PIPELINES
+    return _PIPELINES
+
+
+def __getattr__(name: str) -> Any:
+    if name == "PIPELINES":
+        return _get_pipelines()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def list_pipeline_definitions() -> list[dict[str, Any]]:
@@ -72,7 +84,7 @@ def list_pipeline_definitions() -> list[dict[str, Any]]:
     list[dict]
         Serialisable pipeline descriptions.
     """
-    return [definition.to_dict() for definition in PIPELINES.values()]
+    return [definition.to_dict() for definition in _get_pipelines().values()]
 
 
 def _numpydoc_params(doc: str | None) -> dict[str, str]:
@@ -124,9 +136,10 @@ def describe_pipeline_definition(pipeline: str) -> dict[str, Any]:
         required, default, description) and the MCP argument that fills each.
     """
     key = pipeline.lower()
-    if key not in PIPELINES:
+    pipelines = _get_pipelines()
+    if key not in pipelines:
         raise ValueError(f"Unsupported pipeline: {pipeline}")
-    definition = PIPELINES[key]
+    definition = pipelines[key]
     module_name, class_name = definition.recipe.rsplit(".", 1)
     recipe_class = getattr(importlib.import_module(module_name), class_name)
 
@@ -258,7 +271,8 @@ def _resolve_spec(
     from exosim.mcp.sandbox import Sandbox
 
     pipeline_key = pipeline.lower()
-    if pipeline_key not in PIPELINES:
+    pipelines = _get_pipelines()
+    if pipeline_key not in pipelines:
         raise ValueError(f"Unsupported pipeline: {pipeline}")
 
     sandbox = Sandbox.from_env(repo_root=repo_root, work_dir=work_dir)
@@ -279,7 +293,7 @@ def _resolve_spec(
             f"Output file already exists: {output_path}. Set overwrite=True to replace it."
         )
 
-    pipeline_def = PIPELINES[pipeline_key]
+    pipeline_def = pipelines[pipeline_key]
     if "input" in pipeline_def.required_inputs and input_file is None:
         raise ValueError(f"input_file is required for the {pipeline_key} pipeline.")
 

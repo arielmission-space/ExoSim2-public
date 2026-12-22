@@ -14,7 +14,7 @@ pipeline, which we find in :py:mod:`~exosim.recipes`:
                                output_file='./output_file.h5',
                                options_file='your_config_file.xml')
 
-:class:`~exosim.recipes.createSubExposures.CreateSubExposures` can also be run
+:class:`~exosim.recipes.create_sub_exposures.CreateSubExposures` can also be run
 from the console:
 
 .. code-block:: console
@@ -22,7 +22,7 @@ from the console:
     exosim-sub-exposures -c your_config_file.xml -i input_file.h5 -o output_file.h5
 
 If we add ``-P``, the command also runs
-:class:`~exosim.plots.subExposuresPlotter.SubExposuresPlotter` (documented in
+:class:`~exosim.plots.sub_exposures_plotter.SubExposuresPlotter` (documented in
 :ref:`sub-exposures plotter`):
 
 .. code-block:: console
@@ -33,6 +33,6 @@ The user can also set the chunk size (see :ref:`Instantaneous readout`):
 
 .. code-block:: console
 
-    exosim-sub-exposures -c your_config_file.xml -i input_file.h5 -o output_file.h5 --chunk_size N
+    exosim-sub-exposures -c your_config_file.xml -i input_file.h5 -o output_file.h5 --chunk-size N
 
 where `N` is the size in MB.

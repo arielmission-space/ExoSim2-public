@@ -54,60 +54,72 @@ def recipe_test_config(test_data_dir, prepare_inputs_fixture):
     return _get_config
 
 
+@pytest.fixture(scope="module")
+def completed_workflow(example_dir):
+    """Run the 2-channel 4-stage pipeline once for workflow and plotting tests."""
+    from exosim.tasks.load import LoadOptions
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp = Path(tmp_dir)
+        plots_dir = tmp / "plots"
+        data_dir = tmp / "data"
+        plots_dir.mkdir(exist_ok=True)
+        data_dir.mkdir(exist_ok=True)
+
+        examples_dir = os.path.abspath(example_dir)
+        config = LoadOptions()(
+            filename=os.path.join(examples_dir, "main_example.xml"),
+            config_path=examples_dir,
+        )
+        fp_file = data_dir / f"test_workflow_fp_{timestr}.h5"
+        rm_file = data_dir / f"test_workflow_rm_{timestr}.h5"
+        se_file = data_dir / f"test_workflow_se_{timestr}.h5"
+        ndr_file = data_dir / f"test_workflow_ndr_{timestr}.h5"
+
+        recipes.CreateFocalPlane(config, str(fp_file))
+        recipes.RadiometricModel(config, str(fp_file))
+        recipes.RadiometricModel(config, str(rm_file))
+        recipes.CreateSubExposures(
+            input_file=str(fp_file),
+            output_file=str(se_file),
+            options_file=config,
+        )
+        recipes.CreateNDRs(
+            input_file=str(se_file),
+            output_file=str(ndr_file),
+            options_file=config,
+        )
+
+        yield {
+            "temp_dir": tmp,
+            "plots_dir": plots_dir,
+            "data_dir": data_dir,
+            "fp_file": fp_file,
+            "rm_file": rm_file,
+            "se_file": se_file,
+            "ndr_file": ndr_file,
+        }
+
+
 class TestRecipeWorkflowIntegration:
     """Integration tests for complete recipe workflows."""
 
     @pytest.mark.slow
-    def test_complete_recipe_workflow(self, clean_test_environment, recipe_test_config):
+    def test_complete_recipe_workflow(self, completed_workflow):
         """
         Test complete workflow: FocalPlane -> RadiometricModel -> SubExposures -> NDRs.
 
         This integration test verifies that all major recipes work together
         correctly in the complete ExoSim data processing pipeline.
         """
-        env = clean_test_environment
-        config = recipe_test_config()
+        fp_file = completed_workflow["fp_file"]
+        rm_file = completed_workflow["rm_file"]
+        se_file = completed_workflow["se_file"]
+        ndr_file = completed_workflow["ndr_file"]
 
-        # Define output file names
-        fp_file = env["data_dir"] / f"test_fp_{timestr}.h5"
-        rm_file = env["data_dir"] / f"test_rm_{timestr}.h5"
-        se_file = env["data_dir"] / f"test_se_{timestr}.h5"
-        ndr_file = env["data_dir"] / f"test_ndr_{timestr}.h5"
-
-        try:
-            # Step 1: Create Focal Plane
-            recipes.CreateFocalPlane(config, str(fp_file))
-            assert fp_file.exists(), "Focal plane file was not created"
-
-            # Step 2: Create Radiometric Model
-            recipes.RadiometricModel(config, str(fp_file))
-            recipes.RadiometricModel(config, str(rm_file))
-            assert rm_file.exists(), "Radiometric model file was not created"
-
-            # Step 3: Create Sub Exposures
-            recipes.CreateSubExposures(
-                input_file=str(fp_file),
-                output_file=str(se_file),
-                options_file=config,
-            )
-            assert se_file.exists(), "Sub exposures file was not created"
-
-            # Step 4: Create NDRs
-            recipes.CreateNDRs(
-                input_file=str(se_file),
-                output_file=str(ndr_file),
-                options_file=config,
-            )
-            assert ndr_file.exists(), "NDR file was not created"
-
-            # Verify file sizes are reasonable (not empty)
-            for file_path in [fp_file, rm_file, se_file, ndr_file]:
-                assert file_path.stat().st_size > 1024, (
-                    f"File {file_path} seems too small"
-                )
-
-        except Exception as e:
-            pytest.skip(f"Recipe workflow test skipped due to setup requirements: {e}")
+        for file_path in [fp_file, rm_file, se_file, ndr_file]:
+            assert file_path.exists(), f"{file_path} was not created"
+            assert file_path.stat().st_size > 1024, f"File {file_path} seems too small"
 
     @pytest.mark.slow
     def test_single_channel_workflow(self, clean_test_environment, recipe_test_config):
@@ -119,10 +131,7 @@ class TestRecipeWorkflowIntegration:
         """
         env = clean_test_environment
 
-        try:
-            config = recipe_test_config(single_channel=True)
-        except Exception:
-            pytest.skip("Single channel configuration not available")
+        config = recipe_test_config(single_channel=True)
 
         # Define output file names
         fp_file = env["data_dir"] / f"test_single_fp_{timestr}.h5"
@@ -130,76 +139,47 @@ class TestRecipeWorkflowIntegration:
         se_file = env["data_dir"] / f"test_single_se_{timestr}.h5"
         ndr_file = env["data_dir"] / f"test_single_ndr_{timestr}.h5"
 
-        try:
-            # Run complete workflow for single channel
-            recipes.CreateFocalPlane(config, str(fp_file))
-            assert fp_file.exists()
+        # Run complete workflow for single channel
+        recipes.CreateFocalPlane(config, str(fp_file))
+        assert fp_file.exists()
 
-            recipes.RadiometricModel(config, str(fp_file))
-            recipes.RadiometricModel(config, str(rm_file))
+        recipes.RadiometricModel(config, str(fp_file))
+        recipes.RadiometricModel(config, str(rm_file))
 
-            recipes.CreateSubExposures(
-                input_file=str(fp_file),
-                output_file=str(se_file),
-                options_file=config,
-            )
+        recipes.CreateSubExposures(
+            input_file=str(fp_file),
+            output_file=str(se_file),
+            options_file=config,
+        )
 
-            recipes.CreateNDRs(
-                input_file=str(se_file),
-                output_file=str(ndr_file),
-                options_file=config,
-            )
+        recipes.CreateNDRs(
+            input_file=str(se_file),
+            output_file=str(ndr_file),
+            options_file=config,
+        )
 
-            # All files should exist
-            for file_path in [fp_file, rm_file, se_file, ndr_file]:
-                assert file_path.exists()
+        # All files should exist
+        for file_path in [fp_file, rm_file, se_file, ndr_file]:
+            assert file_path.exists()
 
-        except Exception as e:
-            pytest.skip(f"Single channel workflow test skipped: {e}")
-
-    def test_recipe_plotting_integration(
-        self, clean_test_environment, recipe_test_config
-    ):
+    @pytest.mark.slow
+    def test_recipe_plotting_integration(self, completed_workflow):
         """
         Test integration between recipes and plotting functionality.
 
         This test verifies that recipe outputs can be successfully processed
         by the corresponding plotting modules.
         """
-        env = clean_test_environment
-        config = recipe_test_config()
+        plots_dir = completed_workflow["plots_dir"]
+        fp_file = completed_workflow["fp_file"]
+        rm_file = completed_workflow["rm_file"]
+        se_file = completed_workflow["se_file"]
+        ndr_file = completed_workflow["ndr_file"]
 
-        # Create minimal recipe outputs for plotting
-        fp_file = env["data_dir"] / f"test_plot_fp_{timestr}.h5"
-        rm_file = env["data_dir"] / f"test_plot_rm_{timestr}.h5"
-        se_file = env["data_dir"] / f"test_plot_se_{timestr}.h5"
-        ndr_file = env["data_dir"] / f"test_plot_ndr_{timestr}.h5"
-
-        try:
-            # Create recipe outputs
-            recipes.CreateFocalPlane(config, str(fp_file))
-            recipes.RadiometricModel(config, str(rm_file))
-
-            recipes.CreateSubExposures(
-                input_file=str(fp_file),
-                output_file=str(se_file),
-                options_file=config,
-            )
-
-            recipes.CreateNDRs(
-                input_file=str(se_file),
-                output_file=str(ndr_file),
-                options_file=config,
-            )
-
-            # Test plotting functionality
-            self._test_focal_plane_plotting(fp_file, env["plots_dir"])
-            self._test_radiometric_plotting(rm_file, env["plots_dir"])
-            self._test_sub_exposures_plotting(se_file, env["plots_dir"])
-            self._test_ndrs_plotting(ndr_file, env["plots_dir"])
-
-        except Exception as e:
-            pytest.skip(f"Plotting integration test skipped: {e}")
+        self._test_focal_plane_plotting(fp_file, plots_dir)
+        self._test_radiometric_plotting(rm_file, plots_dir)
+        self._test_sub_exposures_plotting(se_file, plots_dir)
+        self._test_ndrs_plotting(ndr_file, plots_dir)
 
     def _test_focal_plane_plotting(self, fp_file, plots_dir):
         """Test focal plane plotting functionality."""
@@ -321,12 +301,8 @@ class TestRecipeConfiguration:
 
         fp_file = env["data_dir"] / "test_isolation.h5"
 
-        try:
-            recipes.CreateFocalPlane(config_copy, str(fp_file))
+        recipes.CreateFocalPlane(config_copy, str(fp_file))
 
-            # Original config should be unchanged
-            # (This test assumes recipes might modify config)
-            assert True  # Allow for expected changes
-
-        except Exception as e:
-            pytest.skip(f"Config isolation test skipped: {e}")
+        # Original config should be unchanged
+        # (This test assumes recipes might modify config)
+        assert True  # Allow for expected changes

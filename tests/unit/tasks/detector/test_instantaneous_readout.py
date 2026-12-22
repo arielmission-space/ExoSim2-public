@@ -23,6 +23,13 @@ from exosim.tasks.subexposures import (
 )
 
 
+@pytest.fixture
+def test_data_dir(tmp_path):
+    """A folder of its own for each test: these tests only write there."""
+    (tmp_path / "test_data").mkdir()
+    return tmp_path
+
+
 @pytest.fixture(autouse=True)
 def inject_test_data_dir(request, test_data_dir):
     request.cls.test_data_dir = test_data_dir
@@ -445,3 +452,65 @@ class TestInstantaneousReadOutExtraPaths:
         forced = task.store_dict["median_power"]
         assert np.all(forced > 0)
         assert data.shape[0] == forced.shape[0]
+
+
+class TestJitterKernel:
+    """The kernel on the rearranged focal plane against a direct sum."""
+
+    @staticmethod
+    def _direct(frame, osf, x_jit, y_jit, shape):
+        """Adds every jitter position in order, wrapping around at the edges."""
+        out = np.zeros(shape)
+        rows = np.arange(shape[0]) * osf + osf // 2
+        cols = np.arange(shape[1]) * osf + osf // 2
+        for dx, dy in zip(x_jit, y_jit, strict=True):
+            out += frame[
+                np.ix_((rows + dy) % frame.shape[0], (cols + dx) % frame.shape[1])
+            ]
+        return out
+
+    # the second plane does not hold a whole number of pixels
+    @pytest.mark.parametrize(
+        ("osf", "plane"), [(3, (18, 24)), (4, (18, 25)), (1, (6, 8))]
+    )
+    def test_same_bits_as_the_direct_sum(self, osf, plane):
+        from exosim.tasks.subexposures import InstantaneousReadOut
+
+        rng = np.random.default_rng(5)
+        fp = rng.random((3, *plane))
+        shape = (plane[0] // osf, plane[1] // osf)
+        # offsets up to several pixels, to reach both edges
+        x_jit = rng.integers(-7, 8, size=230)
+        y_jit = rng.integers(-5, 6, size=230)
+        start, end = np.array([0, 10, 200]), np.array([10, 200, 230])
+        fp_time = np.array([2, 0, 2])  # plane 1 is not used
+
+        out = InstantaneousReadOut.jittering_the_focalplane(
+            fp, osf, start, end, x_jit, y_jit, fp_time
+        )
+        for k, (s, e) in enumerate(zip(start, end, strict=True)):
+            expected = self._direct(fp[fp_time[k]], osf, x_jit[s:e], y_jit[s:e], shape)
+            np.testing.assert_array_equal(out[k], expected / (e - s))
+
+    def test_split_subpixels(self):
+        from exosim.tasks.subexposures.instantaneous_read_out import split_subpixels
+
+        frame = np.arange(24.0).reshape(4, 6)
+        planes = split_subpixels(frame, 2)
+        assert planes.shape == (2, 2, 2, 3)
+        np.testing.assert_array_equal(planes[1, 0], frame[1::2, 0::2])
+
+    def test_add_jittered_planes_adds_to_the_output(self):
+        from exosim.tasks.subexposures.instantaneous_read_out import (
+            add_jittered_planes,
+            split_subpixels,
+        )
+
+        frame = np.arange(18.0).reshape(3, 6)
+        planes = split_subpixels(frame, 3)
+        out = np.ones((1, 2))
+        zeros = np.zeros(2, int)
+        add_jittered_planes(planes, 1, 1, zeros, zeros, out)  # empty interval
+        np.testing.assert_array_equal(out, 1.0)
+        add_jittered_planes(planes, 0, 2, np.array([0, 1]), zeros, out)
+        np.testing.assert_array_equal(out, [[16.0, 22.0]])

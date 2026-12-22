@@ -1,9 +1,9 @@
-from collections import OrderedDict
-
+import numpy as np
 from astropy.table import QTable
 
 from exosim.log import with_logger
 from exosim.tasks import radiometric
+from exosim.utils.channels import channels_by_name
 
 
 @with_logger
@@ -32,32 +32,16 @@ def compute_multiaccum(table: QTable, payloadConfig: dict, logger=None) -> QTabl
     read_gain, shot_gain = [], []
     multiaccum = radiometric.Multiaccum()
 
-    channels = payloadConfig["channel"]
-
-    if isinstance(channels, OrderedDict):
-        channel_items = channels.items()
-    else:
-        channel_items = [("single_channel", channels)]
-
-    for ch, desc in channel_items:
+    for ch, desc in channels_by_name(payloadConfig["channel"]).items():
         radi_cfg = desc.get("radiometric", {})
+        n = int(np.sum(table["ch_name"] == ch))
         if "multiaccum" in radi_cfg:
             logger.debug("Channel %r: multiaccum parameters found", ch)
             read, shot = multiaccum(parameters=radi_cfg["multiaccum"])
-            n = (
-                len(table[table["ch_name"] == ch])
-                if isinstance(channels, OrderedDict)
-                else len(table)
-            )
             logger.debug("Computed read=%r, shot=%r for %d rows", read, shot, n)
         else:
             logger.debug("Channel %r: no multiaccum, using defaults", ch)
             read, shot = 1, 1
-            n = (
-                len(table[table["ch_name"] == ch])
-                if isinstance(channels, OrderedDict)
-                else len(table)
-            )
 
         read_gain += [read] * n
         shot_gain += [shot] * n

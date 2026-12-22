@@ -50,7 +50,7 @@ class ApplyQeMap(Task):
             subexposures.dataset[chunk] = self.apply_qe(
                 subexposures.dataset[chunk], qe, index[chunk[0]]
             )
-            subexposures.output.flush()
+        subexposures.output.flush()
         subexposures.metadata["qe_variation_map_indexes"] = index
         self.set_output(subexposures)
 

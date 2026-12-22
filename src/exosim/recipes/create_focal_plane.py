@@ -1,4 +1,3 @@
-import os.path
 from collections import OrderedDict
 
 import astropy.units as u
@@ -9,13 +8,11 @@ import exosim.utils as utils
 from exosim.models.channel import Channel
 from exosim.output import Output, SetOutput
 from exosim.utils.ascii_arts import astronomer1
+from exosim.utils.channels import channels_by_name
 from exosim.utils.output_cleaners import prune_output
 from exosim.utils.prepare_recipes import (
-    clean_config_files,
-    copy_input_files,
-    load_options,
+    start_recipe,
 )
-from exosim.utils.run_config import RunConfig
 from exosim.utils.timed_class import TimedClass
 from exosim.utils.types import OutputType
 
@@ -71,14 +68,9 @@ class CreateFocalPlane(TimedClass, log.Logger):
         """
         super().__init__()
 
-        self.graphics(astronomer1)
-        RunConfig.stats()
-        self.announce("started")
-        clean_config_files()
-        self.mainConfig, self.payloadConfig = load_options(options_file)
-
-        if output_file is not None:
-            copy_input_files(os.path.dirname(os.path.abspath(output_file)))
+        self.mainConfig, self.payloadConfig = start_recipe(
+            self, astronomer1, options_file, output_file
+        )
 
         self.output = SetOutput(output_file)
         self.output_file = output_file
@@ -116,12 +108,13 @@ class CreateFocalPlane(TimedClass, log.Logger):
                 "no 'wl_grid' in the configuration; inferring the wavelength "
                 "grid from the channel passbands"
             )
-            channel_cfg = self.payloadConfig.get("channel")
-            if isinstance(channel_cfg, OrderedDict):
-                channels = list(channel_cfg.values())
-            elif isinstance(channel_cfg, dict):
-                channels = [channel_cfg]
-            else:
+            # a best guess: channels that cannot be read by name leave the
+            # defaults, and the error, if any, comes where they are used
+            try:
+                channels = list(
+                    channels_by_name(self.payloadConfig.get("channel") or {}).values()
+                )
+            except ValueError:
                 channels = []
             mins = [ch["wl_min"] for ch in channels if "wl_min" in ch]
             maxs = [ch["wl_max"] for ch in channels if "wl_max" in ch]
@@ -197,14 +190,24 @@ class CreateFocalPlane(TimedClass, log.Logger):
 
             self.info(f"output {self.output_file} size: {out.getsize():.3f}")
 
-    def prepare_environment(self, out: Output) -> tuple[OrderedDict, OrderedDict]:
+    def prepare_environment(
+        self, out: Output, store: bool = True
+    ) -> tuple[OrderedDict, OrderedDict]:
         """
-        Il prepores the input data to build the instrument focal planes
+        It prepares the input data to build the instrument focal planes: the
+        sources and the foregrounds of the sky, and the common optical path of
+        the telescope.
 
         Parameters
         ----------
         out: :class:`~exosim.output.output.OutputGroup`
             output group
+        store: bool
+            if ``True`` (default) the sources, foregrounds and telescope path
+            are written in the ``sky`` and ``telescope`` groups of ``out``. With
+            ``False`` they are computed in the same way but not written: useful
+            when those groups would be deleted anyway, as ArielRad3 does when it
+            prunes the output of each target.
 
         Returns
         -------
@@ -213,7 +216,7 @@ class CreateFocalPlane(TimedClass, log.Logger):
         `~collections.OrderedDict`
             common path dictionary
         """
-        out_sky = out.create_group("sky")
+        out_sky = out.create_group("sky") if store else None
 
         sources, for_contrib = {}, {}
         parsePath = parse.ParsePath()
@@ -252,7 +255,7 @@ class CreateFocalPlane(TimedClass, log.Logger):
                 parameters=telescope_cfg["optical_path"],
                 wavelength=self.wl_grid,
                 time=self.time_grid,
-                output=out,
+                output=out if store else None,
                 light_path=for_contrib,
                 group_name="telescope",
             )

@@ -5,6 +5,19 @@ from scipy.interpolate import interp1d
 import exosim.utils.aperture as aperture
 from exosim.tasks.task import Task
 
+AUTO_MODES = ("full", "elliptical", "rectangular", "bin")
+
+
+class ApertureConfigurationError(ValueError, OSError):
+    """
+    A wrong aperture description: an unsupported or missing mode, or a mode
+    that needs the wavelength grid without one.
+
+    It is a :class:`ValueError`, since the problem is a value in the
+    configuration. It is also an :class:`OSError`, the exception raised before,
+    so that code catching ``OSError`` keeps working.
+    """
+
 
 class EstimateApertures(Task):
     """
@@ -45,12 +58,6 @@ class EstimateApertures(Task):
         """
         self.add_task_param("table", "wavelength table with bin edges")
         self.add_task_param("focal_plane", "focal plane")
-        # self.add_task_param('spatial_mode',
-        #                     'aperture in spatial direction',
-        #                     'column')
-        # self.add_task_param('spectral_mode',
-        #                     'aperture in spectral direction',
-        #                     'wl_solution')
         self.add_task_param("wl_grid", "focal plane wavelength solution", None)
         self.add_task_param("description", "channel description", None)
         self.add_task_param("auto_mode", "automatic aperture mode", None)
@@ -97,9 +104,9 @@ class EstimateApertures(Task):
             Default is 'wl_solution`.
         + auto_mode: str
             automatic aperture mode. The dictionary must contains two keywords.
-            The `mode` keyword should be a str: if `rectangular` then :func:`~exosim.utils.psf.find_rectangular_aperture` is used;
-            if `elliptical` then :func:`~exosim.utils.psf.find_elliptical_aperture` is used;
-            if `bin` then :func:`~exosim.utils.psf.find_bin_aperture` is used;
+            The `mode` keyword should be a str: if `rectangular` then :func:`~exosim.utils.aperture.find_rectangular_aperture` is used;
+            if `elliptical` then :func:`~exosim.utils.aperture.find_elliptical_aperture` is used;
+            if `bin` then :func:`~exosim.utils.aperture.find_bin_aperture` is used;
             if `full` then the full array is integrated.
         + Ene: float
             The `EnE` keyword should be a float and represents the Encircled Energy to include in the aperture.
@@ -117,14 +124,26 @@ class EstimateApertures(Task):
         Returns
         --------
         astropy.table.QTable:
+
+        Raises
+        ------
+        ApertureConfigurationError
+            if a mode is unsupported or missing, or if ``wl_solution`` or the
+            ``bin`` mode is asked without a wavelength grid
         """
+
+        n_bins = table["wavelength"].size
+        shape = None
+        # where the focal plane puts the PSF, for the apertures centred on it;
+        # the modes that take a whole row or column cover every pixel instead
+        psf_x, psf_y = aperture.psf_centre(focal_plane.shape)
 
         # spectral settings
         if "spectral_mode" in description:
             if description["spectral_mode"] == "row":
                 self.debug("spectral mode: row")
-                wlc = [focal_plane.shape[1] / 2] * table["wavelength"].size
-                dwl = [focal_plane.shape[1]] * table["wavelength"].size
+                wlc, dwl = aperture.whole_axis(focal_plane.shape[1])
+                wlc, dwl = [wlc] * n_bins, [dwl] * n_bins
                 shape = "rectangular"
 
             elif description["spectral_mode"] == "wl_solution":
@@ -132,7 +151,7 @@ class EstimateApertures(Task):
 
                 if wl_grid is None:
                     self.error("wavelength grid required for wavelength solution mode")
-                    raise OSError(
+                    raise ApertureConfigurationError(
                         "wavelength grid required for wavelength solution mode"
                     )
 
@@ -149,34 +168,42 @@ class EstimateApertures(Task):
 
             else:
                 self.error("Unsupported spectral mode")
-                raise OSError("Unsupported spectral mode")
+                raise ApertureConfigurationError("Unsupported spectral mode")
 
         # spatial settings
         if "spatial_mode" in description:
             if description["spatial_mode"] == "column":
                 self.debug("spatial mode: column")
-                spc = [focal_plane.shape[0] / 2] * table["wavelength"].size
-                dsp = [focal_plane.shape[0]] * table["wavelength"].size
+                spc, dsp = aperture.whole_axis(focal_plane.shape[0])
+                spc, dsp = [spc] * n_bins, [dsp] * n_bins
                 shape = "rectangular"
             else:
                 self.error("Unsupported spatial mode")
-                raise OSError("Unsupported spatial mode")
+                raise ApertureConfigurationError("Unsupported spatial mode")
 
         # automatic settings
         if "auto_mode" in description:
+            if description["auto_mode"] not in AUTO_MODES:
+                msg = (
+                    f"Unsupported auto_mode {description['auto_mode']!r}: "
+                    f"use one of {', '.join(AUTO_MODES)}"
+                )
+                self.error(msg)
+                raise ApertureConfigurationError(msg)
+
             if description["auto_mode"] == "full":
-                wlc = [focal_plane.shape[1] / 2] * table["wavelength"].size
-                dwl = [focal_plane.shape[1]] * table["wavelength"].size
-                spc = [focal_plane.shape[0] / 2] * table["wavelength"].size
-                dsp = [focal_plane.shape[0]] * table["wavelength"].size
+                wlc, dwl = aperture.whole_axis(focal_plane.shape[1])
+                spc, dsp = aperture.whole_axis(focal_plane.shape[0])
+                wlc, dwl = [wlc] * n_bins, [dwl] * n_bins
+                spc, dsp = [spc] * n_bins, [dsp] * n_bins
                 shape = "rectangular"
 
             if description["auto_mode"] == "elliptical":
                 ene = description["EnE"]
                 sizes, _surf, _ene = aperture.find_elliptical_aperture(focal_plane, ene)
-                wlc = [focal_plane.shape[1] / 2] * table["wavelength"].size
+                wlc = [psf_x] * n_bins
                 dwl = [sizes[0]] * table["wavelength"].size
-                spc = [focal_plane.shape[0] / 2] * table["wavelength"].size
+                spc = [psf_y] * n_bins
                 dsp = [sizes[1]] * table["wavelength"].size
                 shape = "elliptical"
 
@@ -185,9 +212,9 @@ class EstimateApertures(Task):
                 sizes, _surf, _ene = aperture.find_rectangular_aperture(
                     focal_plane, ene
                 )
-                wlc = [focal_plane.shape[1] / 2] * table["wavelength"].size
+                wlc = [psf_x] * n_bins
                 dwl = [sizes[1]] * table["wavelength"].size
-                spc = [focal_plane.shape[0] / 2] * table["wavelength"].size
+                spc = [psf_y] * n_bins
                 dsp = [sizes[0]] * table["wavelength"].size
                 shape = "rectangular"
 
@@ -196,7 +223,9 @@ class EstimateApertures(Task):
 
                 if wl_grid is None:
                     self.error("wavelength grid required for bin mode")
-                    raise OSError("wavelength grid required for bin mode")
+                    raise ApertureConfigurationError(
+                        "wavelength grid required for bin mode"
+                    )
 
                 wl_sol = interp1d(
                     wl_grid,
@@ -207,7 +236,7 @@ class EstimateApertures(Task):
                 wld = wl_sol(table["left_bin_edge"])
                 wlu = wl_sol(table["right_bin_edge"])
                 dwl = abs(wlu - wld)
-                spc = [focal_plane.shape[0] / 2] * table["wavelength"].size
+                spc = [psf_y] * n_bins
                 dsp = [1] * table["wavelength"].size
                 shape = "rectangular"
 
@@ -221,14 +250,20 @@ class EstimateApertures(Task):
                     )
                     dsp[i] *= size
 
-        # Calcolo area superficie per ogni bin
+        if shape is None:
+            msg = (
+                "no aperture mode in the description: give spectral_mode and "
+                "spatial_mode, or auto_mode"
+            )
+            self.error(msg)
+            raise ApertureConfigurationError(msg)
+
+        # area of the aperture of each bin, in pixels
         if shape == "rectangular":
             aperture_size = np.array(dwl) * np.array(dsp)
-        elif shape == "elliptical":
+        else:
             # dwl and dsp are the semi-axes (a, b) of the photutils EllipticalAperture
             aperture_size = np.pi * np.array(dwl) * np.array(dsp)
-        else:
-            aperture_size = np.array(dsp)  # fallback generico
 
         new_tab = QTable()
         new_tab["spectral_center"] = wlc

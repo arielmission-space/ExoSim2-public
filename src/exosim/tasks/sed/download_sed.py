@@ -18,7 +18,6 @@ transfer; files are cached in the default astropy cache directory so they are
 not re-downloaded on subsequent calls.
 """
 
-import logging
 import os
 import re
 import socket
@@ -33,9 +32,12 @@ from astropy.utils.data import download_file
 
 import exosim.models.signal as signal
 import exosim.utils.checks as checks
+from exosim.log.structlog_config import ExoSimLogger
 from exosim.tasks.task import Task
 
-logger = logging.getLogger(__name__)
+# the ExoSim logger: the standard one reaches neither the log file nor, below
+# WARNING, the terminal
+logger = ExoSimLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Goettingen Phoenix-ACES backend
@@ -500,6 +502,37 @@ def _fetch_svo(model_name, teff, logg, feh, alpha):
 # ---------------------------------------------------------------------------
 
 
+def _sort_and_drop_duplicates(wavelength, flux):
+    """
+    Sort a spectrum by wavelength and keep one sample for each wavelength.
+
+    Where a wavelength is repeated, the last sample given is kept.
+
+    Parameters
+    ----------
+    wavelength: :class:`~astropy.units.Quantity`
+        wavelengths, in any order
+    flux: :class:`~astropy.units.Quantity`
+        value at each wavelength
+
+    Returns
+    -------
+    tuple
+        wavelengths, strictly increasing, and their fluxes
+
+    Examples
+    --------
+    >>> _sort_and_drop_duplicates(
+    ...     [3, 1, 1] * u.um, [30, 10, 11] * u.Jy
+    ... )
+    (<Quantity [1., 3.] um>, <Quantity [11., 30.] Jy>)
+    """
+    order = np.argsort(wavelength, kind="stable")
+    wavelength, flux = wavelength[order], flux[order]
+    last_of_its_value = np.append(np.diff(wavelength.value) != 0, True)
+    return wavelength[last_of_its_value], flux[last_of_its_value]
+
+
 class DownloadSed(Task):
     """
     Downloads a stellar SED from an online Phoenix spectral database,
@@ -659,13 +692,7 @@ class DownloadSed(Task):
             equivalencies=u.spectral_density(wl_ph),
         )
 
-        # Remove duplicates and sort by wavelength
-        idx = np.nonzero(np.diff(wl_ph))[0]
-        wl_ph = wl_ph[idx]
-        sed_ph = sed_ph[idx]
-        sort_idx = np.argsort(wl_ph)
-        wl_ph = wl_ph[sort_idx]
-        sed_ph = sed_ph[sort_idx]
+        wl_ph, sed_ph = _sort_and_drop_duplicates(wl_ph, sed_ph)
 
         sed = signal.Sed(spectral=wl_ph, data=sed_ph)
         for k, v in meta.items():

@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.fft import irfft2, next_fast_len, rfft2
 from scipy.ndimage import zoom
 
 
@@ -178,8 +179,8 @@ def fast_convolution(im, delta_im, ker, delta_ker):
         if ker.sum() != 0:
             ker_resampled = ker_resampled * (ker.sum() / ker_resampled.sum())
     else:
-        # No resampling needed - use kernel as-is
-        ker_resampled = ker.copy()
+        # No resampling needed - reuse kernel directly (read-only below)
+        ker_resampled = ker
 
     # Intelligent algorithm selection based on problem characteristics
     # This hybrid approach optimizes performance across different use cases
@@ -252,47 +253,17 @@ def _custom_fft_convolve(im, ker):
     # This is the mathematical minimum: size = input + kernel - 1
     min_size = (im_shape[0] + ker_shape[0] - 1, im_shape[1] + ker_shape[1] - 1)
 
-    # Adaptive FFT size selection for optimal performance vs memory trade-off
-    # Small arrays: use exact size (no FFT overhead benefit)
-    # Large arrays: next power-of-2 only if memory increase is reasonable
-    fft_size = []
-    for dim_size in min_size:
-        if dim_size <= 32:
-            # For small sizes, exact size is more memory efficient than power-of-2
-            fft_size.append(dim_size)
-        else:
-            # For larger sizes, consider next power of 2 for FFT efficiency
-            next_pow2 = 2 ** int(np.ceil(np.log2(dim_size)))
-            # Use power-of-2 only if memory overhead is reasonable (<50% increase)
-            if next_pow2 <= dim_size * 1.5:
-                fft_size.append(next_pow2)
-            else:
-                # If power-of-2 would waste too much memory, use exact size
-                fft_size.append(dim_size)
+    # Use scipy.fft.next_fast_len for real FFTs (2-, 3-, 5-smooth lengths)
+    # to avoid slow prime-length transforms while halving spectrum storage.
+    fft_size = (
+        next_fast_len(min_size[0], real=True),
+        next_fast_len(min_size[1], real=True),
+    )
 
-    fft_size = tuple(fft_size)
-
-    # Create zero-padded arrays with minimal memory footprint
-    # Use float64 for maximum numerical precision during FFT operations
-    im_padded = np.zeros(fft_size, dtype=np.float64)
-    ker_padded = np.zeros(fft_size, dtype=np.float64)
-
-    # Place both arrays at origin (top-left corner)
-    # This ensures proper phase alignment for convolution in frequency domain
-    im_padded[: im_shape[0], : im_shape[1]] = im
-    ker_padded[: ker_shape[0], : ker_shape[1]] = ker
-
-    # Perform convolution in frequency domain: F^-1[F(im) * F(ker)]
-    # This is mathematically equivalent to spatial convolution but much faster
-    im_fft = np.fft.fft2(im_padded)
-    ker_fft = np.fft.fft2(ker_padded)
-
-    # Convolution theorem: convolution in spatial domain = multiplication in frequency domain
-    result_fft = im_fft * ker_fft
-
-    # Transform back to spatial domain and extract real part
-    # (imaginary part should be ~0 for real inputs, taking real part handles numerical noise)
-    result_padded = np.fft.ifft2(result_fft).real
+    # Zero-padded real-to-complex FFT convolution: F^-1[F(im) * F(ker)]
+    im_fft = rfft2(np.asarray(im, dtype=np.float64), s=fft_size)
+    ker_fft = rfft2(np.asarray(ker, dtype=np.float64), s=fft_size)
+    result_padded = irfft2(im_fft * ker_fft, s=fft_size)
 
     # Extract 'same' mode result: center the kernel's influence on the image
     # This gives us output with same dimensions as input image

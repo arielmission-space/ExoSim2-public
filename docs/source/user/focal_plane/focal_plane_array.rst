@@ -147,7 +147,7 @@ reproduce the configuration:
 - a custom `irf_task`, because a custom response cannot be folded into the
   analytic one;
 - a time-dependent PSF, such as
-  :class:`~exosim.tasks.instrument.loadPsfPaosTimeInterp.LoadPsfPaosTimeInterp`;
+  :class:`~exosim.tasks.instrument.load_psf_paos_time_interp.LoadPsfPaosTimeInterp`;
 - a `psf_task` that is not
   :class:`~exosim.tasks.instrument.load_psf_paos.LoadPsfPaos`;
 - a detector without `delta_pix`.
@@ -290,7 +290,7 @@ the fourth at :math:`4.24 F\lambda`. The Gaussian PSF uses the same window.
 If you give neither `nzero` nor `size_x` and `size_y`, the window is a square
 whose side is the shorter side of the oversampled focal plane (made odd, so
 that it is centred on the PSF, and never larger than the focal plane). This is
-the same rule that :class:`~exosim.tasks.instrument.loadPsfPaos.LoadPsfPaos`
+the same rule that :class:`~exosim.tasks.instrument.load_psf_paos.LoadPsfPaos`
 uses, and it means that the window does not cut any light that could reach the
 detector. If you give `size_x` and `size_y`, or `nzero`, your choice is used as
 it is.
@@ -313,10 +313,10 @@ half as wide as the one described here, so that `nzero = 4` reached only
 :math:`2.1 F\lambda`, just short of the second dark ring.
 
 If we want to load specific PSF shapes instead, we need a dedicated
-:class:`~exosim.tasks.instrument.loadPsf.LoadPsf` task. It produces a hypercube
+:class:`~exosim.tasks.instrument.load_psf.LoadPsf` task. It produces a hypercube
 where each temporal step of the focal plane has its own PSF cube. The native PSF
 format supported by `ExoSim` is the PAOS format, handled by
-:class:`~exosim.tasks.instrument.loadPsfPaos.LoadPsfPaos`, and we specify it as:
+:class:`~exosim.tasks.instrument.load_psf_paos.LoadPsfPaos`, and we specify it as:
 
 .. code-block:: xml
 
@@ -327,7 +327,7 @@ format supported by `ExoSim` is the PAOS format, handled by
         </psf>
     </channel>
 
-:class:`~exosim.tasks.instrument.loadPsfPaos.LoadPsfPaos` loads the PSF cube from
+:class:`~exosim.tasks.instrument.load_psf_paos.LoadPsfPaos` loads the PSF cube from
 `filename`. Each PAOS sample is treated as the energy of its own cell, and the
 cells are rebinned onto the focal-plane sub-pixels by their overlap, so that every
 sub-pixel holds the energy that falls on it. This conserves the PAOS energy
@@ -337,7 +337,7 @@ not put back. The PAOS centre, where the PAOS PSF has its peak, is placed on the
 centre sub-pixel of the window, the same position used for the analytic PSFs.
 The PSFs are then interpolated onto a wavelength grid matching the focal plane,
 producing the cube; this speeds up the later `ExoSim` steps. The default
-:class:`~exosim.tasks.instrument.loadPsfPaos.LoadPsfPaos` task has no time
+:class:`~exosim.tasks.instrument.load_psf_paos.LoadPsfPaos` task has no time
 dependence, so the PSF cube is repeated along the temporal axis.
 
 Other PSF file layouts
@@ -404,9 +404,9 @@ wavelengths, it is better to produce a PAOS file that covers the whole band.
         </channel>
 
 To add a time dependence, use a custom
-:class:`~exosim.tasks.instrument.loadPsf.LoadPsf` task. An example with PAOS PSFs
+:class:`~exosim.tasks.instrument.load_psf.LoadPsf` task. An example with PAOS PSFs
 is
-:class:`~exosim.tasks.instrument.loadPsfPaosTimeInterp.LoadPsfPaosTimeInterp`.
+:class:`~exosim.tasks.instrument.load_psf_paos_time_interp.LoadPsfPaosTimeInterp`.
 
 Finally, the PSFs are stored in the output file.
 
@@ -677,7 +677,7 @@ rescaled to the sub-columns.
 
 .. caution::
     The PRF does not support time-dependent PSFs yet
-    (:class:`~exosim.tasks.instrument.loadPsfPaosTimeInterp.LoadPsfPaosTimeInterp`),
+    (:class:`~exosim.tasks.instrument.load_psf_paos_time_interp.LoadPsfPaosTimeInterp`),
     custom PSF tasks or custom `irf_task` kernels. With ``<population>prf``
     set explicitly these raise an error; with the key absent `ExoSim` uses the
     sampled population instead and logs a warning. The `size_x` and `size_y`

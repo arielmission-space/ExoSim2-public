@@ -49,26 +49,7 @@ def load_signal(input: h5py.File) -> signal.Signal:
         else None
     )
 
-    # if 'datatype' in input.keys():
-    #     class_name = input['datatype'][()].decode("utf-8").replace("<class '",
-    #                                                                "").replace(
-    #         "'>", "")
-    #     klass = locate(class_name)
-    # given the unit, check the right class to instantiate
-    if unit == u.W / u.m**2 / u.um:
-        klass = signal.Sed
-    elif unit == u.W / u.m**2 / u.um / u.sr:
-        klass = signal.Radiance
-    elif unit == u.ct / u.s:
-        klass = signal.CountsPerSecond
-    elif unit == u.ct:
-        klass = signal.Counts
-    elif unit == u.adu:
-        klass = signal.Adu
-    elif unit == u.Unit(""):
-        klass = signal.Dimensionless
-    else:
-        klass = signal.Signal
+    klass = signal.signal_class(unit)
 
     if not input["cached"][()]:
         return klass(
@@ -151,19 +132,12 @@ def copy_file(in_object: Group | Dataset, out_object: Group | Dataset) -> None:
     if isinstance(in_object, Dataset):
         return
 
-    # Iterate through each key-value pair in the input object
     for key, in_obj in in_object.items():
         # Skip HDF5 Datatype objects
-        if not isinstance(in_obj, Datatype):
-            # Copy group
-            if isinstance(in_obj, Group):
-                out_obj = out_object.create_group(key)
-                copy_file(in_obj, out_obj)  # Recursive call
-
-            # Copy dataset
-            elif isinstance(in_obj, Dataset):
-                out_object.create_dataset(key, data=in_obj)
-
-            # Raise an exception for unknown object types
-            else:
-                raise ValueError(f"Invalid object type {type(in_obj)}")
+        if isinstance(in_obj, Datatype):
+            continue
+        if not isinstance(in_obj, (Group, Dataset)):
+            raise ValueError(f"Invalid object type {type(in_obj)}")
+        # the HDF5 library copies the whole sub-tree, attributes included,
+        # without passing the data through numpy
+        in_object.copy(in_obj, out_object, name=key)

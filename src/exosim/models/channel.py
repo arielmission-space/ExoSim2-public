@@ -99,14 +99,22 @@ class Channel(log.Logger):
             None,
         )
 
-    def parse_path(self, light_path: OrderedDict) -> dict:
+    def parse_path(self, light_path: OrderedDict, store: bool = True) -> dict:
         """
-        It applies :class:`~exosim.tasks.parse.parsePath.ParsePath`
+        It applies :class:`~exosim.tasks.parse.parse_path.ParsePath`
 
         Parameters
         ----------
         light_path: `~collections.OrderedDict` (optional)
             dictionary of contributes
+        store: bool (optional)
+            write the parsed path, element by element, in the channel's
+            ``path`` group (default ``True``). With ``False`` the path is
+            computed in the same way and returned, but not written: use it
+            when the output is pruned afterwards and nothing reads the group
+            back, as ArielRad does for every target of a list. The channel
+            efficiency is written in either case, because later steps read it
+            from the output.
 
         Returns
         -------
@@ -117,6 +125,12 @@ class Channel(log.Logger):
         Note
         ----
         The resulting information is also stored in the class under `path` attribute.
+
+        Examples
+        --------
+        >>> path = channel.parse_path(
+        ...     light_path=common_path, store=False
+        ... )  # doctest: +SKIP
         """
 
         parsePath = parse.ParsePath()
@@ -124,7 +138,7 @@ class Channel(log.Logger):
             parameters=self.parameters["optical_path"],
             wavelength=self.wavelength,
             time=self.time,
-            output=self.output,
+            output=self.output if store else None,
             light_path=light_path,
             group_name="path",
         )

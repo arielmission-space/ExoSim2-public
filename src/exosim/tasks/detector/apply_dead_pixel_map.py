@@ -37,6 +37,39 @@ class ApplyDeadPixelsMap(Task):
         self.model(subexposures, parameters, output)
 
     def model(self, subexposures, parameters, output):
+        dead_pixels_map = self.alive_pixels_map(subexposures, parameters, output)
+
+        for chunk in iterate_over_chunks(
+            subexposures.dataset, desc="applying dead pixel map"
+        ):
+            subexposures.dataset[chunk] = self.add_dead_pixels(
+                subexposures.dataset[chunk], dead_pixels_map
+            )
+        subexposures.output.flush()
+
+    def alive_pixels_map(self, subexposures, parameters, output):
+        """
+        Map of the pixels that work: 1 for a working pixel, 0 for a dead one.
+
+        :meth:`model` multiplies every sub-exposure by it. A subclass changes
+        where the dead pixels come from by redefining this method.
+
+        Parameters
+        ----------
+        subexposures: :class:`~exosim.models.signal.Counts`
+            sub-exposures cached signal, for the shape of the map
+        parameters: dict
+            channel parameters dictionary, with ``dp_map`` under ``detector``:
+            a table with the ``spectral_coords`` and ``spatial_coords`` of the
+            dead pixels
+        output: :class:`~exosim.output.output.Output` (optional)
+            where the table of dead pixels is stored, as ``dead_pixel_map``
+
+        Returns
+        -------
+        :class:`~numpy.ndarray`
+            the map, with the shape of a sub-exposure
+        """
         dead_pixels_map = np.ones((subexposures.shape[1], subexposures.shape[2]))
 
         dead_coords = ascii.read(parameters["detector"]["dp_map"])
@@ -47,17 +80,10 @@ class ApplyDeadPixelsMap(Task):
 
         for x, y in dead_coords["spectral_coords", "spatial_coords"]:
             dead_pixels_map[y, x] = 0.0
-
-        for chunk in iterate_over_chunks(
-            subexposures.dataset, desc="applying dead pixel map"
-        ):
-            subexposures.dataset[chunk] = self.add_dead_pixels(
-                subexposures.dataset[chunk], dead_pixels_map
-            )
-            subexposures.output.flush()
+        return dead_pixels_map
 
     @staticmethod
-    @jit(nopython=True, parallel=True)
+    @jit(nopython=True, parallel=True, cache=True)
     def add_dead_pixels(ndrs, dead_pixels_map):
         for t in prange(ndrs.shape[0]):
             ndrs[t] = ndrs[t] * dead_pixels_map

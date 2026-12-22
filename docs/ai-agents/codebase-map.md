@@ -6,7 +6,7 @@ Use this map to ground answers in repository evidence.
 
 - `src/exosim/exosim.py` — Rich Click CLI entry point. Defines commands such as
   `focalplane`, `radiometric`, `subexposures`, and `ndrs` and provides common
-  options (`--configuration`, `--output`, `--nThreads`, `--debug`, `--logger`,
+  options (`--configuration`, `--output`, `--nThreads`, `--seed`, `--debug`, `--logger`,
   `--plot`).
 - `src/exosim/recipes/` — high-level pipelines:
   - `create_focal_plane.py`

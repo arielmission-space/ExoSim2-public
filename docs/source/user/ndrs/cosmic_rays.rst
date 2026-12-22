@@ -4,7 +4,7 @@
 Cosmic rays
 ===========
 
-The :class:`~exosim.tasks.detector.addCosmicRays.AddCosmicRays` task models the
+The :class:`~exosim.tasks.detector.add_cosmic_rays.AddCosmicRays` task models the
 effect of cosmic rays on the detector during the exposure. Cosmic rays are
 high-energy particles from space that add noise to the data, and the task
 simulates this by adding cosmic-ray events to the sub-exposures.
@@ -84,6 +84,9 @@ event, are:
 
 .. image:: _static/cosmicrays_shapes.png
     :align: center
+
+At the edges of the detector, only the pixels of the shape that are on the
+detector are saturated.
 
 Specifying probabilities
 ------------------------

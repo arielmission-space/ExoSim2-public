@@ -26,6 +26,10 @@ def rebin(
     contains no sample, in particular points beyond the data, is NaN.
     Callers that need finite values must fill those NaN themselves.
 
+    NaN in the inputs are left out. In a multidimensional ``fp`` this is done
+    for each slice along ``axis`` on its own, so a slice gives the same result
+    as it does alone, whatever the others hold. A slice with fewer than two
+    samples left is NaN.
 
     Parameters
     ----------
@@ -54,6 +58,8 @@ def rebin(
     -------
     NotImplementedError
         If the mode is not implemented.
+    ValueError
+        If ``x`` or ``xp`` have fewer than two different values.
 
     Examples
     ---------
@@ -126,6 +132,11 @@ def rebin(
     but we are using the mean value inside each of the bins.
     """
 
+    fp = np.array(fp)
+    if fp.ndim > 1 and np.isnan(fp).any():
+        return _rebin_with_gaps(
+            x, xp, fp, axis, mode=mode, fill_value=fill_value, logger=logger
+        )
     x, xp, fp = _clean_up_inputs(x, xp, fp, axis, logger=logger)
 
     # binning
@@ -142,6 +153,55 @@ def rebin(
         # if there are empty bins, switch to interpolation
         logger.warning("empty bins, switching to interpolation")
         return _interpolating(x, xp, fp, axis, fill_value=fill_value, logger=logger)
+
+
+def _rebin_with_gaps(x, xp, fp, axis, mode, fill_value, logger):
+    """
+    Resamples a multidimensional ``fp`` that contains NaN.
+
+    The slices along ``axis`` can miss different samples, so there is no single
+    ``xp`` for all of them. The slices that miss the same samples are resampled
+    together by :func:`rebin`, without those samples.
+
+    Parameters
+    ----------
+    x, xp, fp, axis, mode, fill_value, logger:
+        as in :func:`rebin`; ``fp`` has at least two dimensions
+
+    Returns
+    -------
+    :class:`~numpy.ndarray`
+        re-sampled fp. A slice with fewer than two samples left is NaN.
+
+    Examples
+    --------
+    The second row misses the sample at 1, and the first one is not affected:
+
+    >>> fp = np.array([[0.0, 1.0, 2.0], [0.0, np.nan, 2.0]])
+    >>> rebin(np.array([0.5, 1.0, 1.5]), np.arange(3.0), fp, axis=1)
+    array([[0.5, 1. , 1.5],
+           [0.5, 1. , 1.5]])
+    """
+    x, xp = _drop_duplicates(_drop_nan(x)), np.array(xp)
+    moved = np.moveaxis(fp, axis, -1)
+    rows = moved.reshape(-1, moved.shape[-1])
+    present = ~np.isnan(rows) & ~np.isnan(xp)
+    out = np.full((rows.shape[0], x.size), np.nan)
+    patterns, which = np.unique(present, axis=0, return_inverse=True)
+    for i, keep in enumerate(patterns):
+        if np.unique(xp[keep]).size < 2:
+            continue
+        same = which.ravel() == i
+        out[same] = rebin(
+            x,
+            xp[keep],
+            rows[same][:, keep],
+            axis=1,
+            mode=mode,
+            fill_value=fill_value,
+            logger=logger,
+        )
+    return np.moveaxis(out.reshape(*moved.shape[:-1], x.size), -1, axis)
 
 
 def bin_edges(x):
@@ -173,12 +233,14 @@ def _bin_with_statistics(x, xp, fp, axis, statistic="mean", logger=None):
     logger.debug("binning")
 
     bin_x = bin_edges(x)
-
-    return np.apply_along_axis(
-        lambda a: binned_statistic(xp, a, bins=bin_x, statistic=statistic)[0],
-        axis=axis,
-        arr=fp,
-    )
+    fp = np.asarray(fp)
+    if fp.ndim == 1:
+        return binned_statistic(xp, fp, bins=bin_x, statistic=statistic)[0]
+    # Bin all slices along `axis` in one call so `xp` is digitised only once.
+    moved = np.moveaxis(fp, axis, -1)
+    flat = moved.reshape(-1, moved.shape[-1])
+    binned = binned_statistic(xp, flat, bins=bin_x, statistic=statistic)[0]
+    return np.moveaxis(binned.reshape(*moved.shape[:-1], binned.shape[-1]), -1, axis)
 
 
 def _interpolating(x, xp, fp, axis, fill_value=0.0, logger=None):
@@ -196,40 +258,61 @@ def _interpolating(x, xp, fp, axis, fill_value=0.0, logger=None):
     return func(x)
 
 
-def _clean_up_inputs(x, xp, fp, axis, logger=None):
-    # cast into numpy array if they are not
-    xp = np.array(xp)
+def _drop_nan(x):
+    """Returns the array ``x`` without its NaN."""
     x = np.array(x)
+    return x[~np.isnan(x)]
+
+
+def _last_of_each_run(x):
+    """
+    Mask that keeps the last point of each run of equal values in ``x``.
+
+    An ``x`` that is not sorted is kept whole. Fewer than two different points
+    are a ``ValueError``: they define neither a bin nor an interval.
+    """
+    step = np.diff(x)
+    if not step.any():
+        raise ValueError("rebin needs at least two different coordinates")
+    if step.min() != 0:
+        return np.ones(x.size, dtype=bool)
+    return np.append(step != 0, True)
+
+
+def _drop_duplicates(x):
+    """Returns the sorted array ``x`` with each value once."""
+    return x[_last_of_each_run(x)]
+
+
+def _clean_up_inputs(x, xp, fp, axis, logger=None):
+    """
+    Removes the NaN and the repeated coordinates from the inputs of ``rebin``.
+
+    NaN in ``fp`` are removed only from a one-dimensional array: with more
+    dimensions they are dealt with in :func:`_rebin_with_gaps`.
+
+    Returns
+    -------
+    tuple
+        the new ``x``, ``xp`` and ``fp``
+    """
+    xp = np.array(xp)
     fp = np.array(fp)
 
     # remove NaNs
-    idx = np.where(np.isnan(xp))[0]
-    if idx.size > 0:
-        logger.debug("Nans found in input x array: removing it")
-        xp = np.delete(xp, idx)
-        fp = np.delete(fp, idx, axis=axis)
-
-    idx = np.where(np.isnan(fp))[0]
-    if idx.size > 0:
-        logger.debug("Nans found in input f array: removing it")
-        xp = np.delete(xp, idx)
-        fp = np.delete(fp, idx, axis=axis)
-
-    idx = np.where(np.isnan(x))[0]
-    if idx.size > 0:
-        logger.debug("Nans found in new x array: removing it")
-        x = np.delete(x, idx)
+    keep = ~np.isnan(xp)
+    if fp.ndim == 1:
+        keep &= ~np.isnan(fp)
+    if not keep.all():
+        logger.debug("Nans found in input arrays: removing them")
+        xp, fp = xp[keep], np.compress(keep, fp, axis=axis)
+    x = _drop_nan(x)
 
     # remove duplicates
-    while np.diff(xp).min() == 0:
-        logger.debug("duplicate found in input x array: removing it")
-        idx = np.argmin(np.diff(xp))
-        xp = np.delete(xp, idx)
-        fp = np.delete(fp, idx, axis=axis)
-
-    while np.diff(x).min() == 0:
-        logger.debug("duplicate found in new x array: removing it")
-        idx = np.argmin(np.diff(x))
-        x = np.delete(x, idx)
+    keep = _last_of_each_run(xp)
+    if not keep.all():
+        logger.debug("duplicates found in input x array: removing them")
+        xp, fp = xp[keep], np.compress(keep, fp, axis=axis)
+    x = _drop_duplicates(x)
 
     return x, xp, fp

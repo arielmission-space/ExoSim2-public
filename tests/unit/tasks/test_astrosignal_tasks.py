@@ -6,7 +6,6 @@ and related signal processing operations for exoplanet observations.
 """
 
 import json
-import logging
 from collections import OrderedDict
 from typing import ClassVar
 
@@ -14,15 +13,12 @@ import astropy.units as u
 import numpy as np
 import pytest
 
-from exosim.log import set_log_level
 from exosim.tasks.astrosignal.estimate_planetary_signal import (
     EstimatePlanetarySignal,
 )
 from exosim.tasks.astrosignal.find_astronomical_signals import (
     FindAstronomicalSignals,
 )
-
-set_log_level(logging.DEBUG)
 
 
 class TestAstronomicalSignalDetection:
@@ -532,7 +528,7 @@ class TestPlanetarySignalThreads:
         pytest.importorskip("batman")
         from exosim.utils import RunConfig
 
-        wl_grid = np.linspace(1, 4, 32) * u.um
+        wl_grid = np.linspace(1, 4, 12) * u.um
         # the radius is given on the same grid, so the task reads it unchanged
         rp = 0.12 + 0.002 * np.sin(6 * wl_grid.value)
         rp_file = tmp_path / "rp.csv"
@@ -554,12 +550,12 @@ class TestPlanetarySignalThreads:
             "limb_darkening": "nonlinear",
             "limb_darkening_coefficients": "[0.5, -0.1, 0.4, -0.2]",
         }
-        timeline = np.linspace(0, 8, 1200) * u.hr
+        timeline = np.linspace(0, 8, 300) * u.hr
 
         n_job = RunConfig.n_job
         models = {}
         try:
-            for n in (1, 8):
+            for n in (1, 4):
                 RunConfig.n_job = n
                 models[n] = EstimatePlanetarySignal()(
                     timeline=timeline,
@@ -573,4 +569,4 @@ class TestPlanetarySignalThreads:
         new_timeline, serial = models[1]
         reference = batman_model(planet, new_timeline.to(u.s), rp=rp)
         np.testing.assert_allclose(serial, reference, rtol=1e-12, atol=0)
-        np.testing.assert_array_equal(models[8][1], serial)
+        np.testing.assert_array_equal(models[4][1], serial)

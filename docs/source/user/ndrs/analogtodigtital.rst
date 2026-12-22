@@ -6,7 +6,7 @@ Analog-to-digital conversion
 
 At this point the NDRs are stored as `float64`, but a real detector reports its
 output as integers in :math:`adu`. The analog-to-digital converter (ADC) is
-simulated by :class:`~exosim.tasks.detector.analogToDigital.AnalogToDigital`,
+simulated by :class:`~exosim.tasks.detector.analog_to_digital.AnalogToDigital`,
 which converts the :math:`counts` of the sub-exposures into the :math:`adu` of the
 NDRs. It needs two inputs from the channel configuration file:
 
@@ -42,7 +42,7 @@ The offset is subtracted from the NDRs, any resulting negative value is set to
 zero, and any value above the ADC full scale (:math:`2^{n_{bits}} - 1`) is clipped
 to it, because a real converter saturates rather than wrapping around. The user
 can request any integer number of bits up to 32.
-:class:`~exosim.tasks.detector.analogToDigital.AnalogToDigital` then picks the
+:class:`~exosim.tasks.detector.analog_to_digital.AnalogToDigital` then picks the
 smallest Python data type that can hold the output, to keep the output product
 small and representative of the real result.
 

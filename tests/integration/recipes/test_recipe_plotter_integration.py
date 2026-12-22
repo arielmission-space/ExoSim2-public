@@ -1,15 +1,14 @@
 """
 Integration tests for ExoSim recipes and plotters.
 
-This module contains integration tests that verify the full workflow
-from focal plane creation through NDR generation and plotting.
+The whole pipeline runs on the test payload, from the focal plane to the NDRs,
+and every plotter draws from its real output: the other plotter tests use
+synthetic files or mocks. Each test takes a few minutes, so both are marked
+``slow``; ``nox -s test_fast`` leaves them out.
 """
 
 import gc
-import glob
 import os
-import shutil
-import time
 
 import h5py
 import pytest
@@ -22,37 +21,14 @@ disable_logging()
 
 
 @pytest.fixture
-def clean_test_environment(test_data_dir):
-    """Clean test directories and create necessary folders."""
-    # Clean ALL h5 files before test
-    import contextlib
+def clean_test_environment(tmp_path):
+    """A folder of its own for the products of each test, with a plots folder."""
+    plots_folder = tmp_path / "plots"
+    plots_folder.mkdir()
+    yield str(plots_folder)
 
-    for f in glob.glob(os.path.join(test_data_dir, "*.h5")):
-        with contextlib.suppress(Exception):
-            os.remove(f)
-
-    # Clean plots folder
-    plots_folder = os.path.join(test_data_dir, "plots")
-    if not os.path.exists(plots_folder):
-        os.makedirs(plots_folder)
-    else:
-        for filename in os.listdir(plots_folder):
-            file_path = os.path.join(plots_folder, filename)
-            try:
-                if os.path.isfile(file_path) or os.path.islink(file_path):
-                    os.unlink(file_path)
-                elif os.path.isdir(file_path):
-                    shutil.rmtree(file_path)
-            except Exception:
-                pass
-
-    yield plots_folder
-
-    # Clean up after test
-    # Force garbage collection to release any HDF5 file handles
+    # Release any HDF5 file handles before pytest removes the folder
     gc.collect()
-
-    # Try to close any open HDF5 files
     for obj in gc.get_objects():
         try:
             if isinstance(obj, h5py.File):
@@ -61,148 +37,70 @@ def clean_test_environment(test_data_dir):
             pass
 
 
-@pytest.mark.skip(reason="HDF5 dataset creation conflict - needs investigation")
-def test_recipes_plotters_full_workflow(
-    clean_test_environment, test_data_dir, prepare_inputs_fixture
-):
-    """Test complete workflow: recipes + plotters integration."""
+def _run_pipeline_and_plot(config, folder, plots_folder):
+    """Run the four recipes on ``config`` and every plotter on their output."""
+    fp = os.path.join(folder, "fp.h5")
+    se = os.path.join(folder, "se.h5")
+    ndr = os.path.join(folder, "ndr.h5")
+
+    recipes.CreateFocalPlane(config, fp)
+    recipes.RadiometricModel(config, fp)
+    recipes.CreateSubExposures(input_file=fp, output_file=se, options_file=config)
+    recipes.CreateNDRs(input_file=se, output_file=ndr, options_file=config)
+
+    focal_plane_plotter = plots.FocalPlanePlotter(input=fp)
+    focal_plane_plotter.plot_focal_plane(time_step=0)
+    focal_plane_plotter.save_fig(os.path.join(plots_folder, "focal_plane.png"))
+    focal_plane_plotter.plot_efficiency()
+    focal_plane_plotter.save_fig(os.path.join(plots_folder, "efficiency.png"))
+
+    radiometric_plotter = plots.RadiometricPlotter(input=fp)
+    radiometric_plotter.plot_table(contribs=False)
+    radiometric_plotter.save_fig(os.path.join(plots_folder, "radiometric.png"))
+    radiometric_plotter.plot_apertures()
+    radiometric_plotter.save_fig(os.path.join(plots_folder, "apertures.png"))
+
+    plots.SubExposuresPlotter(input=se).plot(plots_folder)
+    plots.NDRsPlotter(input=ndr).plot(plots_folder)
+
+    with h5py.File(fp, "r") as f:
+        return sorted(f["channels"].keys())
+
+
+def _assert_figures(plots_folder, channels):
+    names = set(os.listdir(plots_folder))
+    for name in ("focal_plane.png", "efficiency.png", "radiometric.png"):
+        assert name in names
+    assert any(n.startswith("apertures") for n in names)
+    for ch in channels:
+        assert f"{ch}_se_0.png" in names
+        assert f"{ch}_ndrs_0.png" in names
+    for name in names:
+        with open(os.path.join(plots_folder, name), "rb") as png:
+            assert png.read(8) == b"\x89PNG\r\n\x1a\n", name
+
+
+@pytest.mark.slow
+@pytest.mark.integration
+def test_recipes_plotters_full_workflow(clean_test_environment, prepare_inputs_fixture):
+    """Both channels: every recipe and every plotter on the real output."""
     plots_folder = clean_test_environment
-    # Add microseconds to ensure unique filenames even in fast test runs
-    timestr = (
-        time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000000) % 1000000}"
+    channels = _run_pipeline_and_plot(
+        prepare_inputs_fixture(), os.path.dirname(plots_folder), plots_folder
     )
-
-    # Define file names
-    out_name = os.path.join(test_data_dir, f"test_data-{timestr}-fp.h5")
-    se_out_name = os.path.join(test_data_dir, f"test_data-{timestr}-se.h5")
-    ndr_out_name = os.path.join(test_data_dir, f"test_data-{timestr}-ndr.h5")
-
-    # Ensure output files don't exist
-    for fname in [out_name, se_out_name, ndr_out_name]:
-        if os.path.exists(fname):
-            import contextlib
-
-            with contextlib.suppress(Exception):
-                os.remove(fname)
-
-    # Run tests
-    mainConfig = prepare_inputs_fixture()
-
-    # Debug the configuration
-    # print("\nMain Config:")
-    for key in ["sky", "source", "wl_grid"]:
-        if key in mainConfig:
-            pass
-            # print(f"{key}: {mainConfig[key]}")
-
-    recipes.CreateFocalPlane(mainConfig, out_name)
-    assert os.path.isfile(out_name)
-
-    # Force close any HDF5 file handles before next operation
-    gc.collect()
-    for obj in gc.get_objects():
-        try:
-            if isinstance(obj, h5py.File) and obj.filename == out_name:
-                obj.close()
-        except Exception:
-            pass
-
-    recipes.RadiometricModel(mainConfig, out_name)
-
-    recipes.CreateSubExposures(
-        input_file=out_name,
-        output_file=se_out_name,
-        options_file=mainConfig,
-    )
-
-    recipes.CreateNDRs(
-        input_file=se_out_name,
-        output_file=ndr_out_name,
-        options_file=mainConfig,
-    )
-
-    focalPlanePlotter = plots.FocalPlanePlotter(input=out_name)
-    focalPlanePlotter.plot_focal_plane(time_step=0)
-    focalPlanePlotter.save_fig(os.path.join(plots_folder, "focal_plane.png"))
-
-    focalPlanePlotter.plot_efficiency()
-    focalPlanePlotter.save_fig(os.path.join(plots_folder, "efficiency.png"))
-
-    radiometricPlotter = plots.RadiometricPlotter(input=out_name)
-    radiometricPlotter.plot_table(contribs=False)
-    radiometricPlotter.save_fig(os.path.join(plots_folder, "radiometric.png"))
-
-    radiometricPlotter.plot_apertures()
-    radiometricPlotter.save_fig(os.path.join(plots_folder, "apertures.png"))
-
-    subExposuresPlotter = plots.SubExposuresPlotter(input=se_out_name)
-    subExposuresPlotter.plot(plots_folder)
-
-    ndrssPlotter = plots.NDRsPlotter(input=ndr_out_name)
-    ndrssPlotter.plot(plots_folder)
+    assert len(channels) == 2
+    _assert_figures(plots_folder, channels)
 
 
-@pytest.mark.skip(reason="HDF5 dataset creation conflict - needs investigation")
+@pytest.mark.slow
+@pytest.mark.integration
 def test_recipes_plotters_single_channel_workflow(
-    clean_test_environment, test_data_dir, prepare_inputs_fixture
+    clean_test_environment, prepare_inputs_fixture
 ):
-    """Test single channel workflow: focal plane + radiometric + plotting."""
+    """The single-channel payload: every recipe and every plotter."""
     plots_folder = clean_test_environment
-    # Add microseconds to ensure unique filenames even in fast test runs
-    timestr = (
-        time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000000) % 1000000}"
+    channels = _run_pipeline_and_plot(
+        prepare_inputs_fixture(single=True), os.path.dirname(plots_folder), plots_folder
     )
-
-    # Define file names
-    out_name = os.path.join(test_data_dir, f"test_data_single-{timestr}-fp.h5")
-    se_out_name = os.path.join(test_data_dir, f"test_data_single-{timestr}-se.h5")
-    ndr_out_name = os.path.join(test_data_dir, f"test_data_single-{timestr}-ndr.h5")
-
-    # Prepare inputs
-    mainConfig = prepare_inputs_fixture(single=True)
-
-    # Run tests
-
-    # Debug the configuration
-    # print("\nMain Config:")
-    for key in ["sky", "source", "wl_grid"]:
-        if key in mainConfig:
-            pass
-            # print(f"{key}: {mainConfig[key]}")
-
-    recipes.CreateFocalPlane(mainConfig, out_name)
-    assert os.path.isfile(out_name)
-
-    recipes.RadiometricModel(mainConfig, out_name)
-
-    recipes.CreateSubExposures(
-        input_file=out_name,
-        output_file=se_out_name,
-        options_file=mainConfig,
-    )
-
-    recipes.CreateNDRs(
-        input_file=se_out_name,
-        output_file=ndr_out_name,
-        options_file=mainConfig,
-    )
-
-    focalPlanePlotter = plots.FocalPlanePlotter(input=out_name)
-    focalPlanePlotter.plot_focal_plane(time_step=0)
-    focalPlanePlotter.save_fig(os.path.join(plots_folder, "focal_plane.png"))
-
-    focalPlanePlotter.plot_efficiency()
-    focalPlanePlotter.save_fig(os.path.join(plots_folder, "efficiency.png"))
-
-    radiometricPlotter = plots.RadiometricPlotter(input=out_name)
-    radiometricPlotter.plot_table(contribs=False)
-    radiometricPlotter.save_fig(os.path.join(plots_folder, "radiometric.png"))
-
-    radiometricPlotter.plot_apertures()
-    radiometricPlotter.save_fig(os.path.join(plots_folder, "apertures.png"))
-
-    subExposuresPlotter = plots.SubExposuresPlotter(input=se_out_name)
-    subExposuresPlotter.plot(plots_folder)
-
-    ndrssPlotter = plots.NDRsPlotter(input=ndr_out_name)
-    ndrssPlotter.plot(plots_folder)
+    assert len(channels) == 1
+    _assert_figures(plots_folder, channels)

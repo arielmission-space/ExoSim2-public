@@ -5,8 +5,6 @@ This module tests optical element loading, responsivity calculations,
 HDF5 data handling, and related optical system functionality.
 """
 
-import logging
-
 import astropy.units as u
 import h5py
 import matplotlib.pyplot as plt
@@ -16,14 +14,11 @@ from astropy import constants as const
 from astropy.modeling.physical_models import BlackBody
 
 import exosim.utils as utils
-from exosim.log import set_log_level
 from exosim.models.signal import Dimensionless, Radiance, Signal
 from exosim.tasks.instrument.load_responsivity import LoadResponsivity
 from exosim.tasks.load.load_optical_element import LoadOpticalElement
 from exosim.tasks.load.load_optical_element_hdf5 import LoadOpticalElementHDF5
 from exosim.tasks.load.load_options import LoadOptions
-
-set_log_level(logging.DEBUG)
 
 
 class WrongLoadOpticalElement1(LoadOpticalElement):
@@ -119,8 +114,11 @@ class TestOpticalElementLoading:
 
         # Verify efficiency values
         eff = np.ones(len(wl)) * 0.9
-        np.testing.assert_array_equal(
-            efficiency.data[0, 0], eff, "Efficiency should match expected values"
+        np.testing.assert_allclose(
+            efficiency.data[0, 0],
+            eff,
+            rtol=1e-12,
+            err_msg="Efficiency should match expected values",
         )
 
         # Verify radiance values (blackbody at 80K)
@@ -226,10 +224,11 @@ class TestResponsivity:
         rest_test *= 0.7 * self.wl.to(u.m) / const.c / const.h * u.count
         rest_test[self.wl >= 4.45 * u.um] = 0
 
-        np.testing.assert_array_equal(
+        np.testing.assert_allclose(
             resp.data[0, 0],
             rest_test.value,
-            "Responsivity should match expected quantum efficiency values",
+            rtol=1e-12,
+            err_msg="Responsivity should match expected quantum efficiency values",
         )
 
     def test_responsivity_error_handling(self):

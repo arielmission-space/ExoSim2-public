@@ -2,14 +2,12 @@ import os
 
 import astropy.units as u
 import h5py
-import matplotlib.pyplot as plt
 import numpy as np
 
-import exosim.log as log
-from exosim.utils.ascii_arts import observatory
+from .frames_plotter import FramesPlotter, format_time
 
 
-class SubExposuresPlotter(log.Logger):
+class SubExposuresPlotter(FramesPlotter):
     """
     Sub-Exposures plotter.
     This class handles the methods to plot all the sub-exposures produced by `ExoSim`.
@@ -28,50 +26,19 @@ class SubExposuresPlotter(log.Logger):
 
     """
 
-    def __init__(self, input):
-        """
-
-        Parameters
-        ----------
-        input: str
-            input data
-        """
-        self.set_log_name()
-        self.graphics(observatory)
-        self.input = input
-        self.announce("started")
-
-    def plot(self, out_dir: str):
+    def plot_channel(self, ch: str, f: h5py.File, out_dir: str) -> None:
+        """It plots the sub-exposures of the first ramp of a channel."""
         (
-            """It iterates over the channels and plot the sub-exposures.
+            exposures,
+            time_line,
+            integration_times,
+            n_exposure_per_ramp,
+        ) = self.load_ndrs(ch, f)
 
-        Parameters
-        ----------
-        out_dir : str
-            output directory
-        """
-            """ """
-        )
-        if not os.path.exists(out_dir):
-            os.makedirs(out_dir)
-
-        with h5py.File(self.input, "r") as f:
-            ch_list = list(f["channels"].keys())
-            ch_list.sort()
-
-            for ch in ch_list:
-                self.info(f"plotting {ch}")
-                (
-                    exposures,
-                    time_line,
-                    integration_times,
-                    n_exposure_per_ramp,
-                ) = self.load_ndrs(ch, f)
-
-                for i in range(n_exposure_per_ramp):
-                    self.plot_sub_exposure(
-                        exposures, time_line, integration_times, i, ch, out_dir
-                    )
+        for i in range(n_exposure_per_ramp):
+            self.plot_sub_exposure(
+                exposures, time_line, integration_times, i, ch, out_dir
+            )
 
     def plot_sub_exposure(
         self,
@@ -82,61 +49,28 @@ class SubExposuresPlotter(log.Logger):
         ch: str,
         out_dir: str,
     ) -> None:
-        (
-            """It plots the sub-exposures for a given channel.
-
+        """It plots the sub-exposures for a given channel.
 
         Parameters
         ----------
-        ndrs : np.ndarray
-            ndrs array
+        exposures : np.ndarray
+            sub-exposures array
         time_line : u.Quantity
             temporal array
         integration_times: u.Quantity
             array for the integration times
         i : int
-            index of ndr to plot
+            index of the sub-exposure to plot
         ch : str
             channel name
         out_dir : str
             output directory name
         """
-            """ """
+        title = (
+            f"{ch} - num {i} - time {format_time(time_line[i])}"
+            f" - integration time {format_time(integration_times[i])}"
         )
-        t = time_line[i]
-        it = integration_times[i]
-
-        size_x = exposures[i].shape[1]
-        size_y = exposures[i].shape[0]
-
-        size_y_fig = 10
-        size_x_fig = (size_y_fig * size_y / size_x) * 1.2
-
-        fig, ax0 = plt.subplots(
-            constrained_layout=True, dpi=300, figsize=(size_y_fig, size_x_fig)
-        )
-
-        if t < 0.01 * u.hr:
-            t = t.to(u.s)
-        if it < 0.01 * u.hr:
-            it = it.to(u.s)
-
-        t_str = f"{t.value:.3f} {t.unit}"
-        if t < 0.01 * u.s:
-            t_str = f"{t.value:.2e} {t.unit}"
-        it_str = f"{it.value:.3f} {it.unit}"
-        if it < 0.01 * u.s:
-            it_str = f"{it.value:.2e} {it.unit}"
-
-        ax0.set_title(f"{ch} - num {i} - time {t_str} - integration time {it_str}")
-
-        im = ax0.imshow(exposures[i], interpolation="none")
-        plt.colorbar(im, ax=ax0)
-
-        fname = os.path.join(out_dir, f"{ch}_se_{i}.png")
-        fig.savefig(fname, format="png", dpi=300)
-
-        self.info(f"plot saved in {i}")
+        self.save_frame(exposures[i], title, os.path.join(out_dir, f"{ch}_se_{i}.png"))
 
     def load_ndrs(
         self, ch: str, f: h5py.File
@@ -165,7 +99,6 @@ class SubExposuresPlotter(log.Logger):
         file_path = os.path.join("channels/", ch)
         se = f[os.path.join(file_path, "SubExposures")]
         exposures = se["data"]
-
         time_line = se["time"][()] * u.Unit(se["time_units"][()].decode("utf-8"))
         integration_times = se["metadata"]["integration_times"]["value"][()] * u.Unit(
             se["metadata"]["integration_times"]["unit"][()].decode("utf-8")

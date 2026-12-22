@@ -48,12 +48,9 @@ class TestLoggerFunctionality:
         assert "error" in log_text
         assert "critical" in log_text
 
-    def test_log_file_creation_and_cleanup(self, test_data_dir):
+    def test_log_file_creation_and_cleanup(self, tmp_path):
         """Test log file creation and management."""
-        log_file_path = os.path.join(test_data_dir, "test_exosim.log")
-
-        # Ensure test data directory exists
-        os.makedirs(test_data_dir, exist_ok=True)
+        log_file_path = os.path.join(tmp_path, "test_exosim.log")
 
         # Add log file and configure debug level
         add_log_file(log_file_path, reset=True)

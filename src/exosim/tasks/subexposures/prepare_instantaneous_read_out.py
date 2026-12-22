@@ -232,7 +232,7 @@ class PrepareInstantaneousReadOut(Task):
         self.set_output([self.store_dict, ndr_integration_times])
 
     @staticmethod
-    @jit(nopython=True, parallel=True)
+    @jit(nopython=True, parallel=True, cache=True)
     def _average_pointing(
         jitter: np.ndarray, start: np.ndarray, stop: np.ndarray
     ) -> np.ndarray:

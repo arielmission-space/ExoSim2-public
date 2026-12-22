@@ -2,12 +2,20 @@ import inspect
 import pkgutil
 from importlib import import_module
 
+from exosim.log import with_logger
+
 _KLASS_CACHE = {}
 
 
-def find_klass_in_file(python_file, baseclass):
+@with_logger
+def find_klass_in_file(python_file, baseclass, logger=None):
     """
     It finds in the indicated python file a class that is a subclass of the given one.
+
+    The classes defined in the file come first: a subclass that the file only
+    imports, for instance to inherit from it, is used only if the file defines
+    none. If the file defines more than one, the first in alphabetical order
+    is used, as before, and a warning names it.
 
     Parameters
     ----------
@@ -20,6 +28,11 @@ def find_klass_in_file(python_file, baseclass):
     -------
     class:
         class found in the python file.
+
+    Raises
+    ------
+    ImportError
+        If the file has no subclass of ``baseclass``.
     """
 
     import importlib.util
@@ -36,6 +49,15 @@ def find_klass_in_file(python_file, baseclass):
 
     if len(classes) == 0:
         raise ImportError(f"No class inheriting from {baseclass} in {python_file}")
+
+    defined_here = [c for c in classes if c.__module__ == foo.__name__]
+    if defined_here:
+        classes = defined_here
+    if len(classes) > 1:
+        logger.warning(
+            f"{python_file} has {len(classes)} subclasses of {baseclass.__name__} "
+            f"({', '.join(c.__name__ for c in classes)}): using {classes[0].__name__}"
+        )
     return classes[0]
 
 
@@ -63,7 +85,9 @@ def load_klass(input, baseclass):
     raise TypeError("task model in the wrong format")
 
 
-def _find_class_in_module_recursive(module_path, class_name, baseclass, parent_path=""):
+def _find_class_in_module_recursive(
+    module_path, class_name, baseclass, parent_path="", failed=None
+):
     """
     Recursively search for a class in a module and its submodules.
 
@@ -77,14 +101,17 @@ def _find_class_in_module_recursive(module_path, class_name, baseclass, parent_p
         The base class that the target class should inherit from
     parent_path: str
         The parent module path (used internally for recursion)
+    failed: list or None
+        if a list, the modules that could not be imported are added to it, with
+        the reason
 
     Returns
     -------
     class or None
         The found class or None if not found
     """
+    full_path = f"{parent_path}.{module_path}" if parent_path else module_path
     try:
-        full_path = f"{parent_path}.{module_path}" if parent_path else module_path
         module = import_module(full_path)
 
         # Check if class exists in current module
@@ -97,13 +124,14 @@ def _find_class_in_module_recursive(module_path, class_name, baseclass, parent_p
         if hasattr(module, "__path__"):
             for module_info in pkgutil.iter_modules(module.__path__):
                 result = _find_class_in_module_recursive(
-                    module_info.name, class_name, baseclass, full_path
+                    module_info.name, class_name, baseclass, full_path, failed
                 )
                 if result is not None:
                     return result
 
-    except (ModuleNotFoundError, AttributeError, TypeError, ImportError):
-        pass
+    except (AttributeError, TypeError, ImportError) as exc:
+        if failed is not None:
+            failed.append(f"{full_path} ({exc})")
 
     return None
 
@@ -139,12 +167,18 @@ def find_task(input, baseclass, module_path="exosim.tasks"):
                 return _KLASS_CACHE[cache_key]
 
             # Search recursively for task class by name
-            klass = _find_class_in_module_recursive(module_path, input, baseclass)
+            failed = []
+            klass = _find_class_in_module_recursive(
+                module_path, input, baseclass, failed=failed
+            )
 
             if klass is not None:
                 _KLASS_CACHE[cache_key] = klass
             else:
-                raise TypeError(f"Class '{input}' not found in {module_path} modules")
+                msg = f"Class '{input}' not found in {module_path} modules"
+                if failed:
+                    msg += f". Modules that could not be imported: {'; '.join(failed)}"
+                raise TypeError(msg)
     elif issubclass(input, baseclass):
         klass = input
     else:

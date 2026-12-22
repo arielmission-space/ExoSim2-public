@@ -1,4 +1,3 @@
-import logging
 import os
 import re
 
@@ -8,10 +7,13 @@ import numpy as np
 from scipy.interpolate import RectBivariateSpline, interp1d
 
 import exosim.tasks.instrument.load_psf as load_psf
+from exosim.log.structlog_config import ExoSimLogger
 from exosim.utils.aperture import find_rectangular_aperture
 from exosim.utils.psf import scale_psf_image
 
-logger = logging.getLogger(__name__)
+# the ExoSim logger: the standard one reaches neither the log file nor, below
+# WARNING, the terminal
+logger = ExoSimLogger(__name__)
 
 
 class LoadPsfPaos(load_psf.LoadPsf):
@@ -386,8 +388,9 @@ class LoadPsfPaos(load_psf.LoadPsf):
         It crops the image stack.
         It takes the PSF for the longest wavelength, as it is expected to be the largest PSF,
         and then selects the smallest aperture which collect at least the desired ene,
-        using :func:`~exosim.utils.psf.find_rectangular_aperture`.
-        Then it remove these area from all the image in the psf data cube.
+        using :func:`~exosim.utils.aperture.find_rectangular_aperture`.
+        Then it removes what is outside from all the images in the psf data cube.
+        The PSF stays centred on the sample ``shape // 2`` of the cropped images.
 
         Parameters
         ----------
@@ -396,7 +399,9 @@ class LoadPsfPaos(load_psf.LoadPsf):
         ene: float
             encircled energy desired. Default is 99%.
         time_iteration: bool
-            if time iteration is True then it perform
+            if True, the first axis of the cube is time, and the aperture is the
+            largest one found over the time steps. A cube with four axes is always
+            read this way. Default is False.
 
         Returns
         -------
@@ -404,29 +409,54 @@ class LoadPsfPaos(load_psf.LoadPsf):
             PSF cube cropped
         """
 
-        h, w = 0, 0
-        if time_iteration or psf_out.ndims > 3:
+        if time_iteration or psf_out.ndim > 3:
             self.debug("looking for best aperture: iterating over time")
-            for t in range(psf_out.shape[0]):
-                sizes, _surf, ene = find_rectangular_aperture(psf_out[t, -1, :, :], ene)
-                h = max(h, sizes[0])
-                w = max(w, sizes[1])
+            images = psf_out[:, -1]
+        else:
+            images = psf_out[-1:]
 
-            crop_h = (psf_out.shape[2] - h) // 2
-            crop_w = (psf_out.shape[3] - w) // 2
+        # the PSF is centred on the sample shape // 2 (see load_imac)
+        rows, cols = images.shape[1:]
+        centre = (cols // 2, rows // 2)
+        sizes = [find_rectangular_aperture(ima, ene, centre)[0] for ima in images]
+        h, w = np.max(sizes, axis=0)
 
-            return psf_out[
-                :,
-                :,
-                int(crop_h) : int(crop_h + h),
-                int(crop_w) : int(crop_w + w),
-            ]
+        return psf_out[
+            ..., self._centred_window(rows, h), self._centred_window(cols, w)
+        ]
 
-        (h, w), _surf, ene = find_rectangular_aperture(psf_out[-1, :, :], ene)
-        crop_h = (psf_out.shape[1] - h) // 2
-        crop_w = (psf_out.shape[2] - w) // 2
+    @staticmethod
+    def _centred_window(n, width):
+        """
+        Samples of an axis that contain an aperture centred on the PSF.
 
-        return psf_out[:, int(crop_h) : int(crop_h + h), int(crop_w) : int(crop_w + w)]
+        The window is symmetric around the sample ``n // 2``, where the PSF is
+        centred, so that the centre of the cropped axis is again its sample
+        ``shape // 2``, as the tasks that use the PSF expect. It is the smallest
+        one of this kind that contains the whole aperture, whose width is in
+        general not an integer.
+
+        Parameters
+        ----------
+        n: int
+            number of samples along the axis
+        width: float
+            width of the aperture, in samples
+
+        Returns
+        -------
+        slice
+            samples to keep
+
+        Examples
+        --------
+        >>> LoadPsfPaos._centred_window(61, 15.4)
+        slice(22, 39, None)
+        """
+        centre = n // 2
+        # the sample k covers from k - 0.5 to k + 0.5
+        half = min(int(np.ceil(width / 2 - 0.5)), centre)
+        return slice(centre - half, min(centre + half + 1, n))
 
     @staticmethod
     def wl_interpolate(psf_cube, wl, wl_sampled):
@@ -523,5 +553,4 @@ class LoadPsfPaos(load_psf.LoadPsf):
             for k in np.where(wl_v != lam_e)[0]:
                 psf_out[k] = scale_psf_image(psf_cube[0], wl_v[k] / lam_e)
 
-        # psf_out[k, ...] /= psf_out[k, ...].sum()
         return psf_out

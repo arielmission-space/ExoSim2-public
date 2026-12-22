@@ -79,7 +79,7 @@ class ComputeObservationEfficiencyFromDeadTime(ComputeObservationEfficiency):
 
         Returns
         -------
-        float
+        numpy.ndarray
             Array of observation efficiency values (dimensionless) for each aperture.
             Each value represents the fraction of time the detector is actively
             observing for that specific aperture's integration time.

@@ -45,6 +45,7 @@ uv sync --extra dev,docs
 # Run quality checks and tests
 nox -s lint
 nox -s test
+nox -s test_fast   # leaves out the tests marked slow
 nox -s coverage
 
 # Build documentation

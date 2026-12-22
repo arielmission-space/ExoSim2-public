@@ -23,8 +23,11 @@ def _spec(**recipe_kwargs: object) -> dict[str, object]:
 
 
 def _wait_until_terminal(
-    manager: JobManager, job_id: str, timeout: float = 30.0
+    manager: JobManager, job_id: str, timeout: float = 120.0
 ) -> dict:
+    # each job is a new Python process that imports ExoSim: on a loaded machine
+    # that alone took more than 30 s. The loop returns as soon as the job ends,
+    # so the limit only matters when something is wrong.
     deadline = time.time() + timeout
     while time.time() < deadline:
         status = manager.status(job_id)

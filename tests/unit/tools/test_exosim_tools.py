@@ -5,29 +5,43 @@ This module contains tests for the base ExoSimTool class and its common
 functionality used across all calibration and analysis tools.
 """
 
-import glob
-import logging
 import os
+from collections import OrderedDict
 
+import astropy.units as u
 import pytest
 
-from exosim.log import set_log_level
+from exosim.tasks.load import LoadOptions
 from exosim.tools import ReadoutSchemeCalculator
 from exosim.tools.exosim_tool import ExoSimTool
 
-set_log_level(logging.DEBUG)
-
 
 @pytest.fixture
-def tools_file(test_data_dir):
+def tools_file(tmp_path):
     """Fixture to provide a tools configuration file for testing."""
     # Create a minimal tools configuration file for testing
-    tools_config = os.path.join(test_data_dir, "test_tools_config.xml")
+    tools_config = os.path.join(tmp_path, "test_tools_config.xml")
     with open(tools_config, "w") as f:
         f.write(
             '<?xml version="1.0"?>\n<root>\n<test_tool>test_value</test_tool>\n<channel>\n<value>TestChannel</value>\n</channel>\n</root>\n'
         )
     return tools_config
+
+
+@pytest.fixture(scope="module")
+def photometer_focal_plane(tmp_path_factory, project_root):
+    """A focal plane of the example Photometer alone, made for this module."""
+    from exosim.recipes import CreateFocalPlane
+
+    examples = str(project_root / "examples")
+    config = LoadOptions()(
+        filename=os.path.join(examples, "main_example.xml"), config_path=examples
+    )
+    channels = config["payload"]["channel"]
+    config["payload"]["channel"] = OrderedDict(Photometer=channels["Photometer"])
+    out = str(tmp_path_factory.mktemp("tools") / "photometer_fp.h5")
+    CreateFocalPlane(config, out)
+    return out
 
 
 class TestExoSimTools:
@@ -42,34 +56,20 @@ class TestExoSimTools:
 class TestReadoutSchemeCalculator:
     """Test suite for the ReadoutSchemeCalculator tool."""
 
-    def test_read_out(self, test_data_dir, tools_file):
-        """Test readout scheme calculation with test data files."""
-        f_list = glob.glob(os.path.join(test_data_dir, "test_data-*fp.h5"))
-        if not f_list:
-            pytest.skip("missing_file")
+    @pytest.mark.slow
+    def test_read_out(self, test_data_dir, photometer_focal_plane):
+        """The readout scheme of the example Photometer, from its own focal plane."""
+        options = LoadOptions()(
+            filename=os.path.join(test_data_dir, "tools_input_example.xml")
+        )
+        options["channel"] = OrderedDict(Photometer=options["channel"]["Photometer"])
 
-        # Check if the file has the required structure
-        import h5py
+        results = ReadoutSchemeCalculator(options, photometer_focal_plane).results
 
-        try:
-            with h5py.File(f_list[0], "r") as f:
-                # Check for required structure with focal_plane data
-                if "channels" not in f:
-                    pytest.skip("Test file lacks required structure")
-                # Check if at least one channel has focal_plane
-                has_focal_plane = False
-                for channel_name in f["channels"]:
-                    if "focal_plane" in f[f"channels/{channel_name}"]:
-                        has_focal_plane = True
-                        break
-                if not has_focal_plane:
-                    pytest.skip("Test file lacks focal_plane data")
-        except Exception:
-            pytest.skip("Could not open test file")
-
-        # Test that ReadoutSchemeCalculator can be instantiated with valid inputs
-        try:
-            calculator = ReadoutSchemeCalculator(tools_file, f_list[0])
-            assert calculator is not None
-        except KeyError:
-            pytest.skip("Test file incomplete for ReadoutSchemeCalculator")
+        assert list(results) == ["Photometer"]
+        scheme = results["Photometer"]
+        # a ramp needs at least two groups to measure a slope
+        assert scheme["n_groups"] >= 2
+        assert scheme["n_NRDs_per_group"] >= 1
+        assert scheme["exposure_time"].unit == u.s
+        assert scheme["exposure_time"].value > 0

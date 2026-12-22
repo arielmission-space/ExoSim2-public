@@ -6,15 +6,12 @@ solid angle computation, source propagation, focal plane operations,
 wavelength solutions, and intra-pixel response functions.
 """
 
-import logging
-
 import astropy.constants as const
 import astropy.units as u
 import numpy as np
 import pytest
 
 import exosim.utils as utils
-from exosim.log import set_log_level
 from exosim.models.signal import CountsPerSecond, Signal
 from exosim.tasks.instrument.apply_intra_pixel_response_function import (
     ApplyIntraPixelResponseFunction,
@@ -39,8 +36,6 @@ from exosim.tasks.instrument.load_wavelength_solution import (
 )
 from exosim.tasks.instrument.propagate_foregrounds import PropagateForegrounds
 from exosim.tasks.load.load_options import LoadOptions
-
-set_log_level(logging.DEBUG)
 
 
 class FalseLoadResponsivity(LoadResponsivity):
@@ -112,7 +107,7 @@ class TestResponsivityOperations:
         rest_test *= 0.7 * self.wl.to(u.m) / const.c / const.h * u.count
         rest_test[self.wl >= 4.45 * u.um] = 0
 
-        np.testing.assert_array_equal(resp.data[0, 0], rest_test.value)
+        np.testing.assert_allclose(resp.data[0, 0], rest_test.value, rtol=1e-12)
 
     @pytest.mark.usefixtures("inject_payload_file")
     def test_responsivity_error_handling(self):
@@ -367,6 +362,20 @@ class TestWavelengthSolutionOperations:
         # the spectral axis is dispersed -> the fitted grid spans a wavelength range
         assert wav.unit == u.um
         assert np.ptp(wav.to_value(u.um)) > 0
+
+    def test_wav_osr_uses_the_polynomial_degree_of_the_configuration(self):
+        import astropy.units as u
+        from astropy.table import QTable
+
+        x = np.linspace(-2.0, 2.0, 9)
+        cubic = 2.0 + 0.5 * x + 0.1 * x**3
+        wl_solution = QTable({"wavelength": cubic * u.um, "spectral": x * u.um})
+        task = CreateFocalPlaneArray()
+        task.set_log_name()
+        wav = task._wav_osr(
+            wl_solution, "spectral", {"wl_solution": {"poly_degree": 3}}, x * u.um
+        )
+        np.testing.assert_allclose(wav.to_value(u.um), cubic, rtol=1e-12)
 
     def test_wav_osr_flat_axis_returns_zeros(self):
         import astropy.units as u

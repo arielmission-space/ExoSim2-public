@@ -218,48 +218,41 @@ def _render(
     table_paths: list[str] | None = None,
     warnings: list[str] | None = None,
 ) -> None:
-    if kind == "focalplane":
-        from exosim.plots.focal_plane_plotter import FocalPlanePlotter
+    from exosim.plots import products
 
-        plotter = FocalPlanePlotter(input=input_file)
-        plotter.plot_focal_plane(time_step=time_step, scale=scale)
-        plotter.save_fig(str(out_dir / f"focal_plane_{time_step}.png"))
-        plotter.plot_efficiency()
-        plotter.save_fig(str(out_dir / "efficiency.png"))
+    if kind == "focalplane":
+        products.plot_focal_plane(
+            input_file,
+            str(out_dir),
+            time_step=time_step,
+            scale=scale,
+            focal_plane_name=f"focal_plane_{time_step}.png",
+        )
         return
 
     if kind == "radiometric":
-        from exosim.plots.radiometric_plotter import RadiometricPlotter
-
         groups = table_paths or ["radiometric"]
-        plotter = None
-        for group in groups:
-            plotter = RadiometricPlotter(input=input_file, table_path=group)
-            plotter.plot_table()
-            # one figure per target in a target-list output
-            suffix = "" if len(groups) == 1 else "_" + group.rsplit("/", 1)[-1]
-            plotter.save_fig(
-                str(out_dir / f"radiometric{suffix}.png".replace(" ", "_"))
-            )
-        # The aperture figure needs per-channel focal planes in the same file,
-        # which a table-only or target-list output does not have.
-        try:
-            plotter.plot_apertures()
-            plotter.save_fig(str(out_dir / "apertures.png"))
-        except Exception as exc:
+
+        def skip_apertures(exc: Exception) -> None:
+            # The aperture figure needs per-channel focal planes in the same
+            # file, which a table-only or target-list output does not have.
             if warnings is not None:
                 warnings.append(
                     f"apertures figure skipped ({type(exc).__name__}: {exc}); "
                     "it needs channels/<name>/focal_plane in the same file"
                 )
+
+        for group in groups:
+            # one figure per target in a target-list output
+            suffix = "" if len(groups) == 1 else "_" + group.rsplit("/", 1)[-1]
+            products.plot_radiometric(
+                input_file,
+                str(out_dir),
+                table_path=group,
+                table_name=f"radiometric{suffix}.png".replace(" ", "_"),
+                apertures=group == groups[-1],
+                aperture_error=skip_apertures,
+            )
         return
 
-    if kind == "subexposures":
-        from exosim.plots.sub_exposures_plotter import SubExposuresPlotter
-
-        SubExposuresPlotter(input=input_file).plot(str(out_dir))
-        return
-
-    from exosim.plots.ndrs_plotter import NDRsPlotter
-
-    NDRsPlotter(input=input_file).plot(str(out_dir))
+    products.plot_product(kind, input_file, str(out_dir))

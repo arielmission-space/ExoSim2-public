@@ -410,7 +410,8 @@ class ExoSimLogger:
         """
         self._base_logger = structlog.get_logger(name)
         self._context = context or {}
-        self._start_time = time.perf_counter()
+        # _start_time moves on at each log_runtime; _created stays, for the total
+        self._start_time = self._created = time.perf_counter()
 
         # Store logger name for package inference
         self._logger_name = name
@@ -618,7 +619,8 @@ class ExoSimLogger:
 
     def log_runtime_complete(self, message: str, level: str = "info", **kwargs) -> None:
         """
-        Log total runtime since initialization.
+        Log total runtime since initialization, whatever was logged in between
+        with :meth:`log_runtime`.
 
         Parameters
         ----------
@@ -629,7 +631,7 @@ class ExoSimLogger:
         **kwargs
             Additional structured data
         """
-        total_duration = time.perf_counter() - self._start_time
+        total_duration = time.perf_counter() - self._created
 
         log_func = getattr(self, level, self.info)
         log_func(message, total_runtime_seconds=total_duration, **kwargs)

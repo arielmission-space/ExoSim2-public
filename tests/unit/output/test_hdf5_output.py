@@ -31,10 +31,9 @@ from exosim.output.hdf5.utils import (
 
 
 @pytest.fixture
-def temp_hdf5_file(test_data_dir):
+def temp_hdf5_file(tmp_path):
     """Fixture providing temporary HDF5 file with cleanup."""
-    os.makedirs(test_data_dir, exist_ok=True)
-    fname = os.path.join(test_data_dir, "test_hdf5_output.h5")
+    fname = str(tmp_path / "test_hdf5_output.h5")
     yield fname
     if os.path.exists(fname):
         os.remove(fname)
@@ -283,7 +282,20 @@ class TestOutputFileHelpers:
         with HDF5Output(temp_hdf5_file, append=True) as output:
             size = output.getsize()
         assert size.unit.physical_type == "data quantity"
-        assert size.to_value(u.b) > 0
+        assert size.to_value(u.byte) == os.path.getsize(temp_hdf5_file)
+
+    @pytest.mark.parametrize(
+        ("n_bytes", "expected"),
+        [(500, 500 * u.byte), (3e6, 3 * u.MB), (2.5e9, 2.5 * u.GB), (4e12, 4 * u.TB)],
+    )
+    def test_getsize_picks_a_readable_unit(
+        self, temp_hdf5_file, monkeypatch, n_bytes, expected
+    ):
+        with HDF5Output(temp_hdf5_file) as output:
+            monkeypatch.setattr(os.path, "getsize", lambda _: n_bytes)
+            size = output.getsize()
+        assert size.unit == expected.unit
+        assert size.value == pytest.approx(expected.value)
 
     def test_delete_data_missing_key_on_output_raises(self, temp_hdf5_file):
         with HDF5Output(temp_hdf5_file) as output:

@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import astropy.units as u
 import numpy as np
 
@@ -49,7 +47,7 @@ class AddForegrounds(Task):
         osf = frg_focal_plane.metadata["oversampling"]
 
         ndrs_time = (subexposures.time * subexposures.time_units).to(u.hr)
-        frg = deepcopy(frg_focal_plane.data.astype(np.float64))
+        frg = frg_focal_plane.data.astype(np.float64)
         frg_time = (frg_focal_plane.time * frg_focal_plane.time_units).to(u.hr)
         index = searchsorted(frg_time, ndrs_time)
         self.debug(f"time indexes: {index}")
@@ -67,7 +65,7 @@ class AddForegrounds(Task):
                 index[chunk[0]],
                 integration_time[chunk[0]].to(u.s).value,
             )
-            subexposures.output.flush()
+        subexposures.output.flush()
         subexposures.metadata["frg_focal_plane_time_indexes"] = index
         self.set_output(subexposures)
 

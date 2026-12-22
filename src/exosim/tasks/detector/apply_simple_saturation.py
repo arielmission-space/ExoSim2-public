@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import numpy as np
 
 from exosim.models.signal import Counts
@@ -59,8 +57,8 @@ class ApplySimpleSaturation(Task):
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="applying pixel saturation"
         ):
-            data = deepcopy(subexposures.dataset[chunk])
+            data = subexposures.dataset[chunk]
             data[data > sat] = sat
 
             subexposures.dataset[chunk] = data
-            subexposures.output.flush()
+        subexposures.output.flush()

@@ -59,10 +59,10 @@ class TestCreateNDRsInitialization:
 
     @patch("exosim.recipes.create_ndrs.h5py.File")
     @patch("exosim.recipes.create_ndrs.SetOutput")
-    @patch("exosim.recipes.create_ndrs.load_options")
-    @patch("exosim.recipes.create_ndrs.clean_config_files")
-    @patch("exosim.recipes.create_ndrs.copy_input_files")
-    @patch("exosim.recipes.create_ndrs.RunConfig")
+    @patch("exosim.utils.prepare_recipes.load_options")
+    @patch("exosim.utils.prepare_recipes.clean_config_files")
+    @patch("exosim.utils.prepare_recipes.copy_input_files")
+    @patch("exosim.utils.prepare_recipes.RunConfig")
     def test_init_with_string_options_file(
         self,
         mock_run_config,
@@ -114,10 +114,10 @@ class TestCreateNDRsInitialization:
 
     @patch("exosim.recipes.create_ndrs.h5py.File")
     @patch("exosim.recipes.create_ndrs.SetOutput")
-    @patch("exosim.recipes.create_ndrs.load_options")
-    @patch("exosim.recipes.create_ndrs.clean_config_files")
-    @patch("exosim.recipes.create_ndrs.copy_input_files")
-    @patch("exosim.recipes.create_ndrs.RunConfig")
+    @patch("exosim.utils.prepare_recipes.load_options")
+    @patch("exosim.utils.prepare_recipes.clean_config_files")
+    @patch("exosim.utils.prepare_recipes.copy_input_files")
+    @patch("exosim.utils.prepare_recipes.RunConfig")
     def test_init_with_dict_options_file(
         self,
         mock_run_config,
@@ -327,10 +327,10 @@ class TestCreateNDRsIntegration:
         with (
             patch("exosim.recipes.create_ndrs.h5py.File"),
             patch("exosim.recipes.create_ndrs.SetOutput") as mock_set_output,
-            patch("exosim.recipes.create_ndrs.load_options") as mock_load_options,
-            patch("exosim.recipes.create_ndrs.clean_config_files"),
-            patch("exosim.recipes.create_ndrs.copy_input_files"),
-            patch("exosim.recipes.create_ndrs.RunConfig"),
+            patch("exosim.utils.prepare_recipes.load_options") as mock_load_options,
+            patch("exosim.utils.prepare_recipes.clean_config_files"),
+            patch("exosim.utils.prepare_recipes.copy_input_files"),
+            patch("exosim.utils.prepare_recipes.RunConfig"),
             patch.object(CreateNDRs, "announce"),
             patch.object(CreateNDRs, "graphics"),
             patch.object(CreateNDRs, "refactor_output"),
@@ -365,10 +365,10 @@ class TestCreateNDRsIntegration:
         with (
             patch("exosim.recipes.create_ndrs.h5py.File"),
             patch("exosim.recipes.create_ndrs.SetOutput") as mock_set_output,
-            patch("exosim.recipes.create_ndrs.load_options") as mock_load_options,
-            patch("exosim.recipes.create_ndrs.clean_config_files"),
-            patch("exosim.recipes.create_ndrs.copy_input_files") as mock_copy_files,
-            patch("exosim.recipes.create_ndrs.RunConfig"),
+            patch("exosim.utils.prepare_recipes.load_options") as mock_load_options,
+            patch("exosim.utils.prepare_recipes.clean_config_files"),
+            patch("exosim.utils.prepare_recipes.copy_input_files") as mock_copy_files,
+            patch("exosim.utils.prepare_recipes.RunConfig"),
             patch.object(CreateNDRs, "announce"),
             patch.object(CreateNDRs, "graphics"),
             patch.object(CreateNDRs, "refactor_output"),

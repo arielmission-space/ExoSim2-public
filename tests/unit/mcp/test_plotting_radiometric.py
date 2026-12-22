@@ -43,10 +43,8 @@ def fake_radiometric(monkeypatch):
     _FakeRadiometricPlotter.created = []
     _FakeRadiometricPlotter.fail_apertures = False
     monkeypatch.setattr(
-        "exosim.plots.radiometric_plotter.RadiometricPlotter",
-        _FakeRadiometricPlotter,
+        "exosim.plots.products.RadiometricPlotter", _FakeRadiometricPlotter
     )
-    monkeypatch.setattr("exosim.plots.RadiometricPlotter", _FakeRadiometricPlotter)
     return _FakeRadiometricPlotter
 
 

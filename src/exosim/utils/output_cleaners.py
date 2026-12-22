@@ -6,10 +6,20 @@ import h5py
 from exosim.log import with_logger
 
 
-def _compact_hdf5_file(filename, logger=None):
+def compact_hdf5_file(filename, logger=None):
     """
     Compact an HDF5 file by creating a new file with only the existing data.
     This physically removes deleted data and reduces file size.
+
+    HDF5 does not give back the space of deleted objects: after
+    :func:`prune_output` the file keeps its size until it is rewritten. The
+    file must be closed. Groups, datasets (with their layout and filters) and
+    attributes are copied; the original is replaced only when the copy is
+    complete.
+
+    Examples
+    --------
+    >>> compact_hdf5_file("output.h5")  # doctest: +SKIP
 
     Parameters
     ----------
@@ -42,12 +52,10 @@ def _compact_hdf5_file(filename, logger=None):
                     for attr_name, attr_value in obj.attrs.items():
                         dest[name].attrs[attr_name] = attr_value
                 elif isinstance(obj, h5py.Dataset):
-                    # Copy dataset with same properties
-                    dest.create_dataset_like(name, obj)
-                    dest[name][...] = obj[...]
-                    # Copy dataset attributes
-                    for attr_name, attr_value in obj.attrs.items():
-                        dest[name].attrs[attr_name] = attr_value
+                    # the HDF5 library copies the dataset with its layout,
+                    # filters and attributes, a chunk at a time (no whole
+                    # array in memory), also when it holds no data (h5py.Empty)
+                    source.copy(obj, dest, name=name)
 
             # Copy all items
             source.visititems(copy_item)
@@ -77,6 +85,10 @@ def _compact_hdf5_file(filename, logger=None):
         raise
 
 
+# the name used before compact_hdf5_file was public
+_compact_hdf5_file = compact_hdf5_file
+
+
 @with_logger
 def prune_output(
     out,
@@ -89,6 +101,22 @@ def prune_output(
     """
     It prunes the output file, removing unnecessary data to reduce its size.
     After pruning, the file is automatically compacted to physically remove deleted data.
+
+    The pruning works on whole groups, in this order:
+
+    1. the groups named in ``folders_to_remove`` are deleted wherever they
+       are, at any depth;
+    2. at the level of ``out``, the groups that are not in
+       ``root_groups_to_keep`` (with ``folders_to_keep``) are deleted, unless
+       they hold a ``channels`` group;
+    3. the file is compacted, if ``compact_file`` is ``True``.
+
+    The content of the channels is not touched: every product of a channel
+    stays, unless its name is in ``folders_to_remove`` (for example
+    ``folders_to_remove=["channels"]`` removes the channels altogether). An
+    earlier step that was meant to keep only some products of each channel
+    looked for datasets, while ExoSim writes those products as groups, so it
+    never removed anything from ExoSim outputs; it was taken out.
 
     Parameters
     ----------
@@ -103,7 +131,9 @@ def prune_output(
     root_groups_to_keep: list of str (optional)
         list of root-level groups to keep (defaults to standard groups)
     compact_file: bool (optional)
-        if True, recompacts the file after pruning to physically reduce file size (default: True)
+        if True, recompacts the file after pruning to physically reduce file size (default: True).
+        Compaction rewrites the file, so it closes it first: ``out`` cannot be
+        written to afterwards. Prune last, or pass ``False`` and compact later.
     """
 
     logger.info("pruning output to reduce size")
@@ -154,6 +184,7 @@ def prune_output(
                     continue
                 except Exception as e:
                     logger.error(f"Error deleting folder '{current_path}': {e}")
+                    continue  # do not prune inside a folder that was meant to go
 
             # Recurse into subgroups
             try:
@@ -232,59 +263,11 @@ def prune_output(
     if deleted_groups:
         logger.debug(f"Deleted {len(deleted_groups)} root groups: {deleted_groups}")
 
-    # STEP 3: Clean up channel datasets - keep only essential data
-    def clean_channel_datasets(group, path=""):
-        """Remove non-essential datasets from channel groups"""
-        essential_datasets = {
-            "focal_plane",
-            "efficiency",
-            "frg_focal_plane",
-            "bkg_focal_plane",
-            "responsivity",
-        }
-
-        if not isinstance(group, h5py.Group):
-            return 0
-
-        deleted_count = 0
-
-        # Check if this is a channel group (has datasets that match essential ones)
-        keys = list(group.keys())
-        datasets = [k for k in keys if isinstance(group.get(k), h5py.Dataset)]
-
-        # If we have some essential datasets, assume this is a channel and clean it
-        has_essential = any(d in essential_datasets for d in datasets)
-
-        if has_essential and datasets:
-            for key in keys:
-                item = group.get(key)
-                if isinstance(item, h5py.Dataset) and key not in essential_datasets:
-                    try:
-                        logger.debug(f"Deleting channel dataset: {path}/{key}")
-                        del group[key]
-                        deleted_count += 1
-                    except Exception as e:
-                        logger.error(f"Error deleting dataset '{path}/{key}': {e}")
-
-        # Recurse into subgroups
-        for key in list(group.keys()):
-            item = group.get(key)
-            if isinstance(item, h5py.Group):
-                current_path = f"{path}/{key}" if path else key
-                deleted_count += clean_channel_datasets(item, current_path)
-
-        return deleted_count
-
-    # Clean channel datasets
-    deleted_datasets = clean_channel_datasets(target_group, group_path)
-    if deleted_datasets > 0:
-        logger.debug(f"Deleted {deleted_datasets} non-essential channel datasets")
-
     # Flush changes
     if hasattr(out, "fd") and out.fd is not None:
         out.fd.flush()
 
-    # STEP 4: Compact the file if requested
+    # STEP 3: Compact the file if requested
     if compact_file:
         filename = None
         if hasattr(out, "fname"):
@@ -297,7 +280,7 @@ def prune_output(
             # Close the file first if it's open
             if hasattr(out, "fd") and out.fd is not None:
                 out.fd.close()
-            _compact_hdf5_file(filename, logger)
+            compact_hdf5_file(filename, logger)
         else:
             logger.warning("Cannot compact file: could not determine filename")
     else:

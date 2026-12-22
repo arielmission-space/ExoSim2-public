@@ -7,7 +7,6 @@ and integration with ExoSim's output system.
 """
 
 import contextlib
-import logging
 import os
 import platform
 from copy import deepcopy
@@ -17,15 +16,22 @@ import h5py
 import numpy as np
 import pytest
 
-from exosim.log import set_log_level
 from exosim.models.utils.cached_data import CachedData
 from exosim.output import SetOutput
-
-set_log_level(logging.DEBUG)
 
 
 class TestCachedDataSize:
     """Test suite for basic CachedData size and memory management."""
+
+    def test_frame_larger_than_chunk_size(self, monkeypatch):
+        """A frame larger than chunk_size gets chunks of one frame, not of zero."""
+        from exosim.utils import RunConfig
+
+        monkeypatch.setattr(RunConfig, "chunk_size", 2)  # MB
+        # one 1024 x 1024 float64 frame is about 8.4 MB
+        cached_data = CachedData(3, 1024, 1024)
+        assert cached_data.chunked_dataset.chunks == (1, 1024, 1024)
+        assert cached_data.chunked_dataset.shape == (3, 1024, 1024)
 
     @pytest.mark.skipif(platform.system() == "Windows", reason="Windows delete issue")
     def test_create_delete_tmp_file(self):
@@ -43,6 +49,39 @@ class TestCachedDataSize:
         del cached_data
         assert path.is_file() is False
 
+    def test_tmp_does_not_mutate_global_tempfile_tempdir(self):
+        """Temporary CachedData and SetOutput must not alter global tempfile.tempdir."""
+        import tempfile
+
+        original_tempdir = tempfile.tempdir
+        cached_a = None
+        cached_b = None
+        out_a = None
+        try:
+            tempfile.tempdir = None
+            cached_a = CachedData(4, 2, 2)
+            cached_b = CachedData(4, 2, 2)
+            out_a = SetOutput()
+            assert tempfile.tempdir is None
+            assert Path(cached_a.fname).is_file()
+            assert Path(cached_b.fname).is_file()
+            assert Path(out_a.fname).parent == Path.cwd() / "tmp"
+            with out_a.use():
+                assert Path(out_a.fname).is_file()
+            del cached_a
+            cached_a = None
+            assert Path(cached_b.fname).is_file()
+            out_a.delete()
+            out_a = None
+            del cached_b
+            cached_b = None
+            assert tempfile.tempdir is None
+        finally:
+            if out_a is not None:
+                out_a.delete()
+            del cached_a, cached_b
+            tempfile.tempdir = original_tempdir
+
     def test_data_assign_value(self):
         """
         Test data assignment and retrieval from cached dataset.
@@ -59,14 +98,14 @@ class TestCachedDataSize:
 class TestCachedDataNamed:
     """Test suite for named CachedData with file output functionality."""
 
-    def test_create_data(self, test_data_dir):
+    def test_create_data(self, tmp_path):
         """
         Test creation of named cached data with file output.
 
         This test verifies that CachedData can create named datasets
         in HDF5 files and that the file structure is correct.
         """
-        fname = os.path.join(test_data_dir, "test_0.h5")
+        fname = os.path.join(tmp_path, "test_0.h5")
         with contextlib.suppress(FileNotFoundError):
             os.remove(fname)
 
@@ -82,14 +121,14 @@ class TestCachedDataNamed:
         with contextlib.suppress(Exception):
             os.remove(fname)
 
-    def test_rename_dataset(self, test_data_dir):
+    def test_rename_dataset(self, tmp_path):
         """
         Test renaming of cached datasets.
 
         This test verifies that cached datasets can be renamed
         and that the HDF5 file structure is updated correctly.
         """
-        fname = os.path.join(test_data_dir, "test_1.h5")
+        fname = os.path.join(tmp_path, "test_1.h5")
         with contextlib.suppress(FileNotFoundError):
             os.remove(fname)
 
@@ -103,14 +142,14 @@ class TestCachedDataNamed:
         with contextlib.suppress(OSError):
             os.remove(fname)
 
-    def test_create_multiple_datasets(self, test_data_dir):
+    def test_create_multiple_datasets(self, tmp_path):
         """
         Test creation of multiple datasets in the same HDF5 file.
 
         This test verifies that multiple CachedData instances can
         create separate datasets in the same HDF5 file without conflicts.
         """
-        fname = os.path.join(test_data_dir, "test_2.h5")
+        fname = os.path.join(tmp_path, "test_2.h5")
         with contextlib.suppress(FileNotFoundError):
             os.remove(fname)
 
@@ -124,14 +163,14 @@ class TestCachedDataNamed:
         with contextlib.suppress(OSError):
             os.remove(fname)
 
-    def test_set_value(self, test_data_dir):
+    def test_set_value(self, tmp_path):
         """
         Test setting values in cached datasets and persisting to file.
 
         This test verifies that data can be written to cached datasets
         and properly persisted to the HDF5 file on disk.
         """
-        fname = os.path.join(test_data_dir, "test_3.h5")
+        fname = os.path.join(tmp_path, "test_3.h5")
         with contextlib.suppress(FileNotFoundError):
             os.remove(fname)
 
@@ -150,7 +189,7 @@ class TestCachedDataNamed:
     @pytest.mark.skipif(
         "Windows" in os.environ.get("OS", ""), reason="skipped on windows machine"
     )
-    def test_use_output(self, test_data_dir):
+    def test_use_output(self, tmp_path):
         """
         Test integration with SetOutput context manager.
 
@@ -158,7 +197,7 @@ class TestCachedDataNamed:
         SetOutput system, including cache management and error handling
         for invalid configurations.
         """
-        fname = os.path.join(test_data_dir, "test_4.h5")
+        fname = os.path.join(tmp_path, "test_4.h5")
         with contextlib.suppress(FileNotFoundError):
             os.remove(fname)
 
@@ -209,14 +248,14 @@ class TestCachedDataNamed:
     @pytest.mark.skipif(
         "Windows" in os.environ.get("OS", ""), reason="skipped on windows machine"
     )
-    def test_create_data_path(self, test_data_dir):
+    def test_create_data_path(self, tmp_path):
         """
         Test creation of cached data with custom HDF5 group paths.
 
         This test verifies that CachedData can create datasets within
         nested HDF5 group structures using custom output paths.
         """
-        fname = os.path.join(test_data_dir, "test_5.h5")
+        fname = os.path.join(tmp_path, "test_5.h5")
         with contextlib.suppress(FileNotFoundError):
             os.remove(fname)
 

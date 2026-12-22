@@ -1,6 +1,5 @@
-import datetime
+import datetime as dt
 import os
-from collections import OrderedDict
 
 import astropy.constants as const
 import astropy.units as u
@@ -28,10 +27,10 @@ from exosim.output.hdf5.utils import load_signal
 from exosim.tasks.load.load_source_list import LoadSourceList
 from exosim.tasks.radiometric import utils
 from exosim.utils.ascii_arts import astronomer4
-from exosim.utils.klass_factory import find_task
-from exosim.utils.output_cleaners import prune_output
-from exosim.utils.prepare_recipes import clean_config_files, load_options
-from exosim.utils.run_config import RunConfig
+from exosim.utils.channels import channels_by_name
+from exosim.utils.klass_factory import find_and_run_task
+from exosim.utils.output_cleaners import compact_hdf5_file, prune_output
+from exosim.utils.prepare_recipes import start_recipe
 from exosim.utils.timed_class import TimedClass
 from exosim.utils.types import OutputType
 
@@ -107,14 +106,10 @@ class RadiometricModel(CreateFocalPlane):
         """
         Logger.__init__(self)
         TimedClass.__init__(self)
-        self.graphics(astronomer4)
-        RunConfig.stats()
-        self.announce("started")
-
-        clean_config_files()
-
-        # load_options returns a dict for mainConfig
-        self.mainConfig, self.payloadConfig = load_options(options_file)
+        # the radiometric model does not copy the configuration files
+        self.mainConfig, self.payloadConfig = start_recipe(
+            self, astronomer4, options_file, copy_inputs=False
+        )
         self.master_table = None
         self.table = None
 
@@ -124,12 +119,13 @@ class RadiometricModel(CreateFocalPlane):
         # Initialize grids and pointing from configuration
         self._initialize_grids_and_pointing()
 
-        self.output_file = output_file
-        self.out_folder = os.path.dirname(self.output_file)
-        self.plot_folder = self.out_folder + "/plots"
-        os.makedirs(self.plot_folder, exist_ok=True)
-
+        # absolute, so that an output file given without a folder writes the
+        # tables and plots next to it, and not at the root of the file system
+        self.out_folder = os.path.dirname(os.path.abspath(self.output_file))
+        self.plot_folder = os.path.join(self.out_folder, "plots")
         self.plot = plot
+        if self.plot:
+            os.makedirs(self.plot_folder, exist_ok=True)
 
         # isolate every optical element
         if isolate_every_opt:
@@ -279,6 +275,8 @@ class RadiometricModel(CreateFocalPlane):
                     if self.plot:
                         self.info("Plotting efficiencies")
 
+                        import matplotlib.pyplot as plt
+
                         from exosim.plots import FocalPlanePlotter
 
                         focal_plane_plotter = FocalPlanePlotter(
@@ -288,6 +286,7 @@ class RadiometricModel(CreateFocalPlane):
                         focal_plane_plotter.save_fig(
                             f"{self.plot_folder}/efficiency.png"
                         )
+                        plt.close(focal_plane_plotter.fig)
 
                 else:
                     self.table = self.master_table.copy()
@@ -319,6 +318,8 @@ class RadiometricModel(CreateFocalPlane):
                 if self.plot:
                     self.info(f"Plotting radiometric table for {source_name}")
 
+                    import matplotlib.pyplot as plt
+
                     from exosim.plots import RadiometricPlotter
 
                     radiometric_plotter = RadiometricPlotter(
@@ -328,19 +329,30 @@ class RadiometricModel(CreateFocalPlane):
                     radiometric_plotter.save_fig(
                         os.path.join(self.plot_folder, f"radiometric_{source_name}.png")
                     )
+                    # one figure per target: close it, or memory grows with
+                    # the length of the target list
+                    plt.close(radiometric_plotter.fig)
 
-                    radiometric_plotter.plot_apertures(out_target["channels"])
+                    # the h5py group of this target's channels, from the file
+                    # the recipe has open (it cannot be opened a second time)
+                    radiometric_plotter.plot_apertures(out_target._entry["channels"])
                     radiometric_plotter.save_fig(
                         os.path.join(self.plot_folder, f"apertures_{source_name}.png")
                     )
+                    plt.close(radiometric_plotter.fig)
                 if slim_output:
-                    prune_output(out, logger=self)
+                    # the file stays open for the next targets: compacting
+                    # (which closes it) waits until all of them are written
+                    prune_output(out, logger=self, compact_file=False)
 
             self.info(f"output {self.output_file} size: {out.getsize():.3f}")
 
+        if slim_output:
+            compact_hdf5_file(self.output_file, logger=self)
+
     def write_table(self, source_name=None) -> None:
         attrs = {
-            "file_time": datetime.datetime.now().isoformat(),
+            "file_time": dt.datetime.now().isoformat(),
             "creator": self.__class__.__name__,
             "program_name": str(__title__),
             "package name": str(__pkg_name__),
@@ -513,93 +525,47 @@ class RadiometricModel(CreateFocalPlane):
         :class:`~astropy.table.QTable`
             Table with the apertures for each channel and bin.
         """
-        if isinstance(self.payloadConfig["channel"], OrderedDict):
-            table_list = []
-            for ch in self.payloadConfig["channel"]:
-                self.info(f"estimating apertures on {ch}")
-                description = self.payloadConfig["channel"][ch]
-                estimateApertures_task = (
-                    find_task(
-                        description["radiometric"]["aperture_photometry"][
-                            "apertures_task"
-                        ],
-                        radiometric.EstimateApertures,
-                    )
-                    if "apertures_task"
-                    in description["radiometric"]["aperture_photometry"]
-                    else radiometric.EstimateApertures
-                )
-                estimateApertures = estimateApertures_task()
-
-                with self.output.open() as f:
-                    try:
-                        ch_group = f["channels"][ch]
-                    except KeyError:
-                        try:
-                            ch_group = f["targets"][target_name]["channels"][ch]
-                        except KeyError:
-                            self.warning(f"Channel {ch} not found in the input file")
-                            continue
-
-                    self.debug("extracting wavelength grid")
-                    osf = ch_group["focal_plane"]["metadata"]["oversampling"][()]
-                    focal_plane = ch_group["focal_plane"]["data"][
-                        0, osf // 2 :: osf, osf // 2 :: osf
-                    ]
-                    wl_grid = ch_group["focal_plane"]["spectral"][
-                        osf // 2 :: osf
-                    ] * u.Unit(ch_group["focal_plane"]["spectral_units"][()])
-
-                    apertures = estimateApertures(
-                        table=self.table[self.table["ch_name"] == ch],
-                        focal_plane=focal_plane,
-                        description=description["radiometric"]["aperture_photometry"],
-                        wl_grid=wl_grid,
-                    )
-                    if store:
-                        os.makedirs(f"{self.out_folder}/apertures", exist_ok=True)
-                        apertures.write(
-                            f"{self.out_folder}/apertures/{ch}_apertures.csv",
-                            overwrite=True,
-                        )
-                    table_list.append(apertures)
-        else:
-            description = self.payloadConfig["channel"]
-            self.info("estimating apertures on {}".format(description["value"]))
-            estimateApertures_task = (
-                find_task(
-                    description["radiometric"]["aperture_photometry"]["apertures_task"],
-                    radiometric.EstimateApertures,
-                )
-                if "apertures_task" in description["radiometric"]["aperture_photometry"]
-                else radiometric.EstimateApertures
+        table_list = []
+        for ch, description in channels_by_name(self.payloadConfig["channel"]).items():
+            self.info(f"estimating apertures on {ch}")
+            estimateApertures = find_and_run_task(
+                description["radiometric"]["aperture_photometry"],
+                "apertures_task",
+                radiometric.EstimateApertures,
             )
-            estimateApertures = estimateApertures_task()
+
             with self.output.open() as f:
-                f = f["channels"]
-                ch = next(iter(f.keys()))
+                try:
+                    ch_group = f["channels"][ch]
+                except KeyError:
+                    try:
+                        ch_group = f["targets"][target_name]["channels"][ch]
+                    except KeyError:
+                        self.warning(f"Channel {ch} not found in the input file")
+                        continue
+
                 self.debug("extracting wavelength grid")
-                osf = f[ch]["focal_plane"]["metadata"]["oversampling"][()]
-                focal_plane = f[ch]["focal_plane"]["data"][
+                osf = ch_group["focal_plane"]["metadata"]["oversampling"][()]
+                focal_plane = ch_group["focal_plane"]["data"][
                     0, osf // 2 :: osf, osf // 2 :: osf
                 ]
-                wl_grid = f[ch]["focal_plane"]["spectral"][osf // 2 :: osf] * u.Unit(
-                    f[ch]["focal_plane"]["spectral_units"][()]
+                wl_grid = ch_group["focal_plane"]["spectral"][osf // 2 :: osf] * u.Unit(
+                    ch_group["focal_plane"]["spectral_units"][()]
                 )
 
-                table_list = [
-                    estimateApertures(
-                        table=self.table,
-                        focal_plane=focal_plane,
-                        wl_grid=wl_grid,
-                        description=description["radiometric"]["aperture_photometry"],
-                    )
-                ]
+                apertures = estimateApertures(
+                    table=self.table[self.table["ch_name"] == ch],
+                    focal_plane=focal_plane,
+                    description=description["radiometric"]["aperture_photometry"],
+                    wl_grid=wl_grid,
+                )
                 if store:
-                    table_list[0].write(
-                        os.path.join(self.out_folder, f"{ch}_apertures.csv"),
+                    os.makedirs(f"{self.out_folder}/apertures", exist_ok=True)
+                    apertures.write(
+                        f"{self.out_folder}/apertures/{ch}_apertures.csv",
                         overwrite=True,
                     )
+                table_list.append(apertures)
 
         stack = vstack(table_list)
         self.table = hstack((self.table, stack))
@@ -637,7 +603,7 @@ class RadiometricModel(CreateFocalPlane):
         Estimates the radiometric signals on the foreground sub focal planes for all the
         channels and returns a table with all the contributions.
 
-        It uses :class:`~exosim.tasks.radiometric.computeSubFrgSignalsChannel.ComputeSubFrgSignalsChannel` by default.
+        It uses :class:`~exosim.tasks.radiometric.compute_sub_frg_signals_channel.ComputeSubFrgSignalsChannel` by default.
 
         Parameters
         ----------
@@ -653,54 +619,22 @@ class RadiometricModel(CreateFocalPlane):
         """
 
         table_list = []
-        if isinstance(self.payloadConfig["channel"], OrderedDict):
-            for ch in self.payloadConfig["channel"]:
-                self.info(f"estimating sub-foreground radiometric signal for {ch}")
-                computeFrgSignalsChannel_task = (
-                    find_task(
-                        self.payloadConfig["channel"][ch]["radiometric"][
-                            "sub_frg_signal_task"
-                        ],
-                        radiometric.ComputeSubFrgSignalsChannel,
-                    )
-                    if "sub_frg_signal_task"
-                    in self.payloadConfig["channel"][ch]["radiometric"]
-                    else radiometric.ComputeSubFrgSignalsChannel
-                )
-                computeFrgSignalsChannel = computeFrgSignalsChannel_task()
-                table_list += [
-                    computeFrgSignalsChannel(
-                        table=self.table[self.table["ch_name"] == ch],
-                        ch_name=ch,
-                        input_file=self.output,
-                        channels_path=channels_path,
-                        parameters=self.payloadConfig["channel"][ch],
-                    )
-                ]
-        else:
-            self.info(
-                "estimating sub-foreground radiometric signal for {}".format(
-                    self.payloadConfig["channel"]["value"]
-                )
+        for ch, parameters in channels_by_name(self.payloadConfig["channel"]).items():
+            self.info(f"estimating sub-foreground radiometric signal for {ch}")
+            computeFrgSignalsChannel = find_and_run_task(
+                parameters["radiometric"],
+                "sub_frg_signal_task",
+                radiometric.ComputeSubFrgSignalsChannel,
             )
-            computeFrgSignalsChannel_task = (
-                find_task(
-                    self.payloadConfig["channel"]["radiometric"]["sub_frg_signal_task"],
-                    radiometric.ComputeSubFrgSignalsChannel,
-                )
-                if "sub_frg_signal_task" in self.payloadConfig["channel"]["radiometric"]
-                else radiometric.ComputeSubFrgSignalsChannel
-            )
-            computeFrgSignalsChannel = computeFrgSignalsChannel_task()
-            table_list = [
+            table_list.append(
                 computeFrgSignalsChannel(
-                    table=self.table,
-                    ch_name=self.payloadConfig["channel"]["value"],
+                    table=self.table[self.table["ch_name"] == ch],
+                    ch_name=ch,
                     input_file=out if out is not None else self.output,
                     channels_path=channels_path,
-                    parameters=self.payloadConfig["channel"],
+                    parameters=parameters,
                 )
-            ]
+            )
 
         stack = vstack(table_list)
         self.table = hstack((self.table, stack))
@@ -719,10 +653,7 @@ class RadiometricModel(CreateFocalPlane):
         self.info("Rebinning efficiencies to match wavelength bins")
         tr = np.array([])
         qe = np.array([])
-        channels = self.payloadConfig["channel"]
-        ch_names = (
-            list(channels) if isinstance(channels, OrderedDict) else [channels["value"]]
-        )
+        ch_names = list(channels_by_name(self.payloadConfig["channel"]))
         with self.output.open() as f:
             if channels_path is not None:
                 f = f[channels_path]
@@ -791,7 +722,7 @@ class RadiometricModel(CreateFocalPlane):
         Estimates the radiometric signals on the foreground focal plane for all the
         channels and returns a table with all the contributions.
 
-        It uses :class:`~exosim.tasks.radiometric.computeSignalsChannel.ComputeSignalsChannel` by default.
+        It uses :class:`~exosim.tasks.radiometric.compute_signals_channel.ComputeSignalsChannel` by default.
 
         Parameters
         ----------
@@ -804,79 +735,7 @@ class RadiometricModel(CreateFocalPlane):
             Signal table.
         """
 
-        phot = np.array([])
-        total_phot = np.array([])
-        with self.output.open() as f:
-            if channels_path is not None:
-                f = f[channels_path]
-            if isinstance(self.payloadConfig["channel"], OrderedDict):
-                for ch in self.payloadConfig["channel"]:
-                    self.info(f"estimating foreground radiometric signal for {ch}")
-                    computeSignalsChannel_task = (
-                        find_task(
-                            self.payloadConfig["channel"][ch]["radiometric"][
-                                "signal_task"
-                            ],
-                            radiometric.ComputeSignalsChannel,
-                        )
-                        if "signal_task"
-                        in self.payloadConfig["channel"][ch]["radiometric"]
-                        else radiometric.ComputeSignalsChannel
-                    )
-                    computeSignalsChannel = computeSignalsChannel_task()
-
-                    focal_plane = f["channels"][ch]["frg_focal_plane"]
-                    phot_ = computeSignalsChannel(
-                        table=self.table[self.table["ch_name"] == ch],
-                        focal_plane=focal_plane,
-                    )
-                    phot = np.concatenate((phot, phot_))
-
-                    total_phot_ = self.compute_total_signals(
-                        table=self.table[self.table["ch_name"] == ch],
-                        parameters=self.payloadConfig["channel"][ch],
-                        focal_plane=focal_plane,
-                        computeSignalsChannel=computeSignalsChannel,
-                    )
-                    total_phot = np.concatenate((total_phot, total_phot_))
-
-            else:
-                self.info(
-                    "estimating foreground radiometric signal for {}".format(
-                        self.payloadConfig["channel"]["value"]
-                    )
-                )
-                computeSignalsChannel_task = (
-                    find_task(
-                        self.payloadConfig["channel"]["radiometric"]["signal_task"],
-                        radiometric.ComputeSignalsChannel,
-                    )
-                    if "signal_task" in self.payloadConfig["channel"]["radiometric"]
-                    else radiometric.ComputeSignalsChannel
-                )
-                computeSignalsChannel = computeSignalsChannel_task()
-
-                ch = next(iter(f["channels"].keys()))
-                focal_plane = f["channels"][ch]["frg_focal_plane"]
-                phot_ = computeSignalsChannel(table=self.table, focal_plane=focal_plane)
-                phot = np.concatenate((phot, phot_))
-
-                total_phot_ = self.compute_total_signals(
-                    table=self.table[self.table["ch_name"] == ch],
-                    parameters=self.payloadConfig["channel"],
-                    focal_plane=focal_plane,
-                    computeSignalsChannel=computeSignalsChannel,
-                )
-                total_phot = np.concatenate((total_phot, total_phot_))
-
-        self.table["foreground_signal_in_aperture"] = phot
-        self.table["foreground_total_signal"] = total_phot
-        return self.table[
-            "ch_name",
-            "wavelength",
-            "foreground_total_signal",
-            "foreground_signal_in_aperture",
-        ]
+        return self._compute_signals("frg_focal_plane", "foreground", channels_path)
 
     def compute_total_signals(
         self, table, parameters, focal_plane, computeSignalsChannel
@@ -897,7 +756,7 @@ class RadiometricModel(CreateFocalPlane):
         Estimates the radiometric signals on the source focal plane for all the
         channels and returns a table with all the contributions.
 
-        It uses :class:`~exosim.tasks.radiometric.computeSignalsChannel.ComputeSignalsChannel` by default.
+        It uses :class:`~exosim.tasks.radiometric.compute_signals_channel.ComputeSignalsChannel` by default.
 
         Parameters
         ----------
@@ -910,75 +769,65 @@ class RadiometricModel(CreateFocalPlane):
             Signal table.
         """
 
+        return self._compute_signals("focal_plane", "source", channels_path)
+
+    def _compute_signals(self, dataset, kind, channels_path=None) -> QTable:
+        """
+        Signal of one focal plane of every channel, in the apertures and in total.
+
+        It is the work of :meth:`compute_source_signals` and
+        :meth:`compute_foreground_signals`, which differ only in the focal plane
+        they read and in the names of the columns they add to ``self.table``.
+
+        Parameters
+        ----------
+        dataset : str
+            name of the focal plane in each channel group of the output, such as
+            ``"focal_plane"`` or ``"frg_focal_plane"``
+        kind : str
+            prefix of the new columns, ``<kind>_signal_in_aperture`` and
+            ``<kind>_total_signal``, and the name used in the log
+        channels_path : str, optional
+            path to the channels in the output file. Defaults to None.
+
+        Returns
+        -------
+        :class:`~astropy.table.QTable`
+            channel name, wavelength and the two new columns.
+        """
         phot = np.array([])
         total_phot = np.array([])
         with self.output.open() as f:
             if channels_path is not None:
                 f = f[channels_path]
-            if isinstance(self.payloadConfig["channel"], OrderedDict):
-                for ch in self.payloadConfig["channel"]:
-                    self.info(f"estimating source radiometric signal for {ch}")
-                    computeSignalsChannel_task = (
-                        find_task(
-                            self.payloadConfig["channel"][ch]["radiometric"][
-                                "signal_task"
-                            ],
-                            radiometric.ComputeSignalsChannel,
-                        )
-                        if "signal_task"
-                        in self.payloadConfig["channel"][ch]["radiometric"]
-                        else radiometric.ComputeSignalsChannel
-                    )
-                    computeSignalsChannel = computeSignalsChannel_task()
-
-                    focal_plane = f["channels"][ch]["focal_plane"]
-                    phot_ = computeSignalsChannel(
-                        table=self.table[self.table["ch_name"] == ch],
-                        focal_plane=focal_plane,
-                    )
-                    phot = np.concatenate((phot, phot_))
-
-                    total_phot_ = self.compute_total_signals(
-                        table=self.table[self.table["ch_name"] == ch],
-                        parameters=self.payloadConfig["channel"][ch],
-                        focal_plane=focal_plane,
-                        computeSignalsChannel=computeSignalsChannel,
-                    )
-                    total_phot = np.concatenate((total_phot, total_phot_))
-
-            else:
-                self.info(
-                    "estimating source radiometric signal for {}".format(
-                        self.payloadConfig["channel"]["value"]
-                    )
+            for ch, parameters in channels_by_name(
+                self.payloadConfig["channel"]
+            ).items():
+                self.info(f"estimating {kind} radiometric signal for {ch}")
+                computeSignalsChannel = find_and_run_task(
+                    parameters["radiometric"],
+                    "signal_task",
+                    radiometric.ComputeSignalsChannel,
                 )
-                computeSignalsChannel_task = (
-                    find_task(
-                        self.payloadConfig["channel"]["radiometric"]["signal_task"],
-                        radiometric.ComputeSignalsChannel,
-                    )
-                    if "signal_task" in self.payloadConfig["channel"]["radiometric"]
-                    else radiometric.ComputeSignalsChannel
-                )
-                computeSignalsChannel = computeSignalsChannel_task()
-
-                ch = next(iter(f["channels"].keys()))
-                focal_plane = f["channels"][ch]["focal_plane"]
-                phot_ = computeSignalsChannel(table=self.table, focal_plane=focal_plane)
+                focal_plane = f["channels"][ch][dataset]
+                ch_table = self.table[self.table["ch_name"] == ch]
+                phot_ = computeSignalsChannel(table=ch_table, focal_plane=focal_plane)
                 phot = np.concatenate((phot, phot_))
-
                 total_phot_ = self.compute_total_signals(
-                    table=self.table[self.table["ch_name"] == ch],
-                    parameters=self.payloadConfig["channel"],
+                    table=ch_table,
+                    parameters=parameters,
                     focal_plane=focal_plane,
                     computeSignalsChannel=computeSignalsChannel,
                 )
                 total_phot = np.concatenate((total_phot, total_phot_))
 
-        self.table["source_signal_in_aperture"] = phot
-        self.table["source_total_signal"] = total_phot
+        self.table[f"{kind}_signal_in_aperture"] = phot
+        self.table[f"{kind}_total_signal"] = total_phot
         return self.table[
-            "ch_name", "wavelength", "source_total_signal", "source_signal_in_aperture"
+            "ch_name",
+            "wavelength",
+            f"{kind}_total_signal",
+            f"{kind}_signal_in_aperture",
         ]
 
     def remove_oversampling(self, configurations: dict) -> dict:

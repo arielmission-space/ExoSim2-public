@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import astropy.units as u
 import numpy as np
 
@@ -144,11 +142,11 @@ class AddGainDrift(Task):
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="applying gain noise"
         ):
-            chunk_data = deepcopy(subexposures.dataset[chunk])
+            chunk_data = subexposures.dataset[chunk]
             subexposures.dataset[chunk] = (
                 chunk_data * z[chunk[0].start : chunk[0].stop, np.newaxis, :]
             )
-            subexposures.output.flush()
+        subexposures.output.flush()
 
     @staticmethod
     def _pol_t(tt: np.ndarray, coef: np.ndarray) -> np.ndarray:
@@ -195,58 +193,3 @@ class AddGainDrift(Task):
         for i, c in enumerate(coef):
             y += c * x**i
         return y
-
-    @staticmethod
-    def _psd(f: np.ndarray, w0: float, f0: float) -> np.ndarray:
-        """
-        Calculate the power spectral density.
-
-        Parameters
-        ----------
-        f : np.ndarray
-            Frequency array.
-        w0 : float
-            Parameter for PSD calculation.
-        f0 : float
-            Parameter for PSD calculation.
-
-        Returns
-        -------
-        np.ndarray
-            Calculated power spectral density.
-        """
-        psd = np.zeros_like(f)
-        psd[1:] = w0 * np.sqrt((f0 / f[1:]) ** 2 + 1)
-        return psd
-
-    @staticmethod
-    def _noise_generator(f: np.ndarray, psd: np.ndarray, out=None) -> np.ndarray:
-        """
-        Generate noise based on provided frequency and power spectral density.
-
-        Parameters
-        ----------
-        f : np.ndarray
-            Array of frequencies.
-        psd : np.ndarray
-            Power spectral density corresponding to the frequencies.
-        out : object, optional
-            Output object to write information, defaults to None.
-
-        Returns
-        -------
-        np.ndarray
-            Generated noise array.
-        """
-        # Randomize amplitude
-        noise = RunConfig.random_generator.normal(0, psd * np.sqrt(f[-1]), psd.size)
-        if out is not None:
-            out.write_list("gain amplitude random_seed", RunConfig.random_seed)
-
-        # Randomize phase
-        phi = RunConfig.random_generator.normal(-0.5, 1, psd.size) * np.pi
-        if out is not None:
-            out.write_list("gain phase random_seed", RunConfig.random_seed)
-
-        noisef = noise * np.exp(1j * phi)
-        return np.fft.irfft(noisef) * np.sqrt(2 * noisef.size - 1)

@@ -4,14 +4,31 @@ from typing import Any
 from exosim.utils.timed_class import TimedClass
 
 
-class Task(TimedClass):
+class Task(TimedClass, metaclass=ABCMeta):
     """
     *Abstract class*
 
-    Base class for tasks.
-    """
+    Base class for tasks. A task declares its inputs in ``__init__`` with
+    :meth:`add_task_param`, does its work in :meth:`execute` and returns the
+    result with :meth:`set_output`. Calling the task with keyword arguments runs
+    :meth:`execute` and returns the output.
 
-    __metaclass__ = ABCMeta
+    A subclass must define :meth:`execute`: without it, creating the task raises
+    :class:`TypeError`. Calling ``super().__init__()`` in the ``__init__`` of a
+    subclass is not needed, and when it is there, before or after
+    :meth:`add_task_param`, the parameters are kept.
+
+    Examples
+    --------
+    >>> class Double(Task):
+    ...     def __init__(self):
+    ...         self.add_task_param("x", "number to double")
+    ...
+    ...     def execute(self):
+    ...         self.set_output(2 * self.get_task_param("x"))
+    >>> Double()(x=3)
+    6
+    """
 
     _output = None
     _task_input = None
@@ -19,12 +36,11 @@ class Task(TimedClass):
 
     def __init__(self):
         """
-        Class initialisation, needed to prepare the task inputs reader
+        Class initialisation: it starts the logger and the timers. The inputs,
+        the parameters and the output start from the class defaults, so the
+        parameters already added by a subclass are kept.
         """
         super().__init__()
-        self._output = None
-        self._task_input = None
-        self._task_params = None
 
     @abstractmethod
     def execute(self) -> None:

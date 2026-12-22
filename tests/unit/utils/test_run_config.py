@@ -5,15 +5,13 @@ This module contains tests for the ExoSim run configuration management,
 including random seed handling, job configuration, and singleton pattern.
 """
 
-import logging
 import random
 
 import numpy as np
+import pytest
 
-from exosim.log import Logger, set_log_level
+from exosim.log import Logger
 from exosim.utils import RunConfig
-
-set_log_level(logging.DEBUG)
 
 
 class TestRandom:
@@ -189,9 +187,13 @@ class TestRunConfig:
         assert isinstance(stats_no_log, dict)
         assert stats_no_log == stats_with_log  # Should have same content
 
-    def test_dict_method(self):
-        """Test custom __dict__ method."""
-        config_dict = RunConfig.__dict__()
+    def test_vars_still_works(self):
+        """``__dict__`` is not replaced by a method, so ``vars`` works."""
+        assert isinstance(vars(RunConfig), dict)
+
+    def test_to_dict(self):
+        """The run settings stored in the output files."""
+        config_dict = RunConfig.to_dict()
         assert isinstance(config_dict, dict)
 
         expected_attrs = ["n_job", "chunk_size", "random_seed", "config_file_list"]
@@ -210,3 +212,56 @@ class TestRunConfig:
         assert hasattr(RunConfig, "debug")
         assert hasattr(RunConfig, "warning")
         assert hasattr(RunConfig, "error")
+
+
+class TestSeedPrecedence:
+    """The seed set explicitly wins over the seed of a configuration file."""
+
+    def setup_method(self):
+        self._saved = (RunConfig._random_seed, RunConfig._seed_is_explicit)
+        # start as a fresh session: a random seed nobody chose
+        RunConfig._set_seed(12345)
+        RunConfig._seed_is_explicit = False
+
+    def teardown_method(self):
+        RunConfig._set_seed(self._saved[0])
+        RunConfig._seed_is_explicit = self._saved[1]
+
+    def test_config_seed_is_used_when_none_was_set(self):
+        RunConfig.apply_config_seed(7)
+        assert RunConfig.random_seed == 7
+        assert not RunConfig.seed_is_explicit
+
+    def test_config_seed_as_text_is_read_as_integer(self):
+        RunConfig.apply_config_seed(" 7 ")
+        assert RunConfig.random_seed == 7
+
+    def test_explicit_seed_wins(self):
+        RunConfig.random_seed = 3
+        RunConfig.apply_config_seed(7)
+        assert RunConfig.random_seed == 3
+        assert RunConfig.seed_is_explicit
+
+    def test_no_config_seed_keeps_the_current_one(self):
+        RunConfig.apply_config_seed(None)
+        assert RunConfig.random_seed == 12345
+
+    def test_invalid_config_seed_raises(self):
+        with pytest.raises(ValueError, match="random_seed must be an integer"):
+            RunConfig.apply_config_seed("one")
+
+    def test_generator_does_not_make_the_seed_explicit(self):
+        RunConfig.apply_config_seed(7)
+        _ = RunConfig.random_generator
+        assert RunConfig.random_seed == 8
+        assert not RunConfig.seed_is_explicit
+        # a second configuration file can still set its own seed
+        RunConfig.apply_config_seed(7)
+        assert RunConfig.random_seed == 7
+
+    def test_same_config_seed_gives_same_draws(self):
+        RunConfig.apply_config_seed(7)
+        first = RunConfig.random_generator.normal(size=3)
+        RunConfig.apply_config_seed(7)
+        second = RunConfig.random_generator.normal(size=3)
+        np.testing.assert_array_equal(first, second)

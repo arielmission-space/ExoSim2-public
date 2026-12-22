@@ -5,8 +5,9 @@ The default population (sampled PSFs + IRF) must stay bit-identical to the one
 of the base branch: ``tests/data/prf/sampled_reference.npz`` holds the focal
 planes produced by the base branch (commit fda2d5cb: the photometer plane
 was regenerated after the half-step weights of its end samples; all planes were
-regenerated when the end bins of ``binning.rebin`` were made full width) for the
-same small run.
+regenerated when the end bins of ``binning.rebin`` were made full width; the
+source planes again, by 75 ppm at most, when the energy of the Airy pattern in the
+window was computed without a table) for the same small run.
 """
 
 import os

@@ -60,7 +60,7 @@ def test_airy_undersampled_sum_is_the_window_fraction(fl_over_delta, nzero):
     assert psf.sum() == pytest.approx(expected, rel=3e-3)
 
 
-def test_airy_table_is_consistent_with_encircled_energy():
+def test_airy_rectangle_is_between_two_circles():
     from scipy.special import j0
 
     from exosim.utils.psf import airy_rectangle_energy
@@ -68,15 +68,66 @@ def test_airy_table_is_consistent_with_encircled_energy():
     def circ(r):
         return 1.0 - (j0(np.pi * r) ** 2 + j1(np.pi * r) ** 2)
 
-    for r in [0.1, 0.5, 1.0, 2.3, 7.0, 31.0, 150.0]:
+    for r in [0.1, 0.5, 1.0, 2.3, 7.0, 31.0, 150.0, 300.0, 1e4]:
         ee = float(airy_rectangle_energy(r, r))
         assert circ(r) <= ee <= circ(r * np.sqrt(2.0))
-    assert airy_rectangle_energy(1e4, 1e4) == pytest.approx(1.0, abs=1e-3)
+    assert airy_rectangle_energy(1e4, 1e4) == pytest.approx(1.0, abs=3e-5)
     # symmetric in its arguments, monotonic
     assert airy_rectangle_energy(1.3, 4.1) == pytest.approx(
         airy_rectangle_energy(4.1, 1.3)
     )
     assert airy_rectangle_energy(3.0, 3.0) > airy_rectangle_energy(2.9, 3.0)
+
+
+def test_airy_rectangle_matches_the_integral_in_two_dimensions():
+    """Against the integral of the pattern over the rectangle in x and y, which
+    shares nothing with the integral on the angle used by the function."""
+    from scipy.integrate import dblquad
+
+    from exosim.utils.psf import airy_rectangle_energy
+
+    def pattern(y, x):
+        z = np.pi * np.hypot(x, y)
+        return (2 * j1(z) / z) ** 2
+
+    half_widths = np.array([(0.5, 0.5), (1.22, 1.22), (1.3, 4.1), (6, 2), (0.05, 4)])
+    # the total energy of the pattern is 4 / pi, and the quadrants are four
+    expected = [
+        np.pi * dblquad(pattern, 0, u, 0, v, epsabs=1e-12, epsrel=1e-12)[0]
+        for u, v in half_widths
+    ]
+    np.testing.assert_allclose(
+        airy_rectangle_energy(*half_widths.T), expected, rtol=1e-10
+    )
+
+
+def test_airy_rectangle_small_and_empty():
+    from exosim.utils.psf import airy_rectangle_energy
+
+    # at the centre the pattern is 1 and its total 4 / pi: energy = pi u v
+    assert airy_rectangle_energy(1e-4, 2e-4) == pytest.approx(np.pi * 2e-8, rel=1e-6)
+    np.testing.assert_array_equal(
+        airy_rectangle_energy([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]), 0.0
+    )
+    assert np.ndim(airy_rectangle_energy(1.0, 2.0)) == 0
+    assert airy_rectangle_energy(np.ones((3, 1)), np.ones(2)).shape == (3, 2)
+
+
+@pytest.mark.parametrize("width", [0.3, 1.0, 4.0])
+def test_airy_long_slit_matches_the_line_spread_function(width):
+    """In a slit much longer than the pattern the energy is the integral of the
+    line spread function, H1(2 pi x) / (pi x)^2 with H1 the Struve function."""
+    from scipy.integrate import quad
+    from scipy.special import struve
+
+    from exosim.utils.psf import airy_rectangle_energy
+
+    line = quad(lambda x: struve(1, 2 * np.pi * x) / (np.pi * x) ** 2, 0, width)[0]
+    slit = airy_rectangle_energy(width, np.array([1e3, 1e4]))
+    np.testing.assert_allclose(slit, 2 * line, atol=3e-6)
+    np.testing.assert_array_equal(
+        slit, airy_rectangle_energy(np.array([1e3, 1e4]), width)
+    )
 
 
 def test_airy_large_window_converges_to_one():
@@ -122,10 +173,25 @@ def test_zero_wavelength_is_zero():
     assert psf[1].sum() > 0
 
 
-def test_warning_when_much_energy_is_outside(caplog):
-    with caplog.at_level("INFO", logger="exosim.utils.psf"):
+def test_warning_when_much_energy_is_outside(tmp_path):
+    # the module logs through the ExoSim logger: read its messages in a log file
+    import logging
+
+    from exosim.log import add_log_file, set_log_level
+    from exosim.log.structlog_config import close_log_files
+
+    log_file = tmp_path / "psf.log"
+    add_log_file(log_file, reset=True)
+    set_log_level(logging.INFO)
+    try:
         create_psf(WL, 8.0, DELTA, nzero=2, name="CH0")
-    assert any(
-        r.levelname == "WARNING" and "CH0" in r.getMessage() for r in caplog.records
-    )
-    assert any(r.levelname == "INFO" for r in caplog.records)
+        lines = log_file.read_text().splitlines()
+    finally:
+        close_log_files()
+        root = logging.getLogger()
+        for handler in root.handlers[:]:
+            if isinstance(handler, logging.FileHandler):
+                root.removeHandler(handler)
+                handler.close()
+    assert any("[warning" in line and "CH0" in line for line in lines)
+    assert any("[info" in line for line in lines)

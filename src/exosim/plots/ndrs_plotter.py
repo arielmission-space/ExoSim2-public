@@ -2,69 +2,33 @@ import os
 
 import astropy.units as u
 import h5py
-import matplotlib.pyplot as plt
 import numpy as np
 
-import exosim.log as log
-from exosim.utils.ascii_arts import observatory
+from .frames_plotter import FramesPlotter, format_time
 
 
-class NDRsPlotter(log.Logger):
+class NDRsPlotter(FramesPlotter):
     """
-    Sub-Exposures plotter.
-    This class handles the methods to plot all the sub-exposures produced by `ExoSim`.
+    NDRs plotter.
+    This class handles the methods to plot the NDRs produced by `ExoSim`.
 
 
     Examples
     ----------
-    The following example, given the `test_file.h5` preoduced by Exosim,
-    plots the sub-exposures stores the figures in the indicated folder.
+    The following example, given the `test_ndr.h5` produced by Exosim,
+    plots the NDRs and stores the figures in the indicated folder.
 
-    >>> from exosim.plots import SubExposuresPlotter
-    >>> subExposuresPlotter = SubExposuresPlotter(
-    ...     input="./test_ndr.h5"
-    ... )
-    >>> subExposuresPlotter.plot("plots/")
+    >>> from exosim.plots import NDRsPlotter
+    >>> ndrsPlotter = NDRsPlotter(input="./test_ndr.h5")
+    >>> ndrsPlotter.plot("plots/")
 
     """
 
-    def __init__(self, input: str) -> None:
-        """
-
-        Parameters
-        ----------
-        input: str
-            input data
-        """
-        self.set_log_name()
-        self.graphics(observatory)
-        self.input = input
-        self.announce("started")
-
-    def plot(self, out_dir: str) -> None:
-        (
-            """It iterates over the channels and plot the ndrs.
-
-        Parameters
-        ----------
-        out_dir : str
-            output directory
-        """
-            """ """
-        )
-        if not os.path.exists(out_dir):
-            os.makedirs(out_dir)
-
-        with h5py.File(self.input, "r") as f:
-            ch_list = list(f["channels"].keys())
-            ch_list.sort()
-
-            for ch in ch_list:
-                self.info(f"plotting {ch}")
-                exposures, time_line, n_groups_per_ramp = self.load_ndrs(ch, f)
-
-                for i in range(n_groups_per_ramp):
-                    self.plot_ndrs(exposures, time_line, i, ch, out_dir)
+    def plot_channel(self, ch: str, f: h5py.File, out_dir: str) -> None:
+        """It plots the NDRs of the first ramp of a channel."""
+        ndrs, time_line, n_groups_per_ramp = self.load_ndrs(ch, f)
+        for i in range(n_groups_per_ramp):
+            self.plot_ndrs(ndrs, time_line, i, ch, out_dir)
 
     def plot_ndrs(
         self,
@@ -89,34 +53,8 @@ class NDRsPlotter(log.Logger):
         out_dir : str
             output directory name
         """
-        t = time_line[i]
-
-        size_x = ndrs[i].shape[1]
-        size_y = ndrs[i].shape[0]
-
-        size_y_fig = 10
-        size_x_fig = (size_y_fig * size_y / size_x) * 1.2
-
-        fig, ax0 = plt.subplots(
-            constrained_layout=True, dpi=300, figsize=(size_y_fig, size_x_fig)
-        )
-
-        if t < 0.01 * u.hr:
-            t = t.to(u.s)
-
-        t_str = f"{t.value:.3f} {t.unit}"
-        if t < 0.01 * u.s:
-            t_str = f"{t.value:.2e} {t.unit}"
-
-        ax0.set_title(f"{ch} - num {i} - time {t_str}")
-
-        im = ax0.imshow(ndrs[i], interpolation="none")
-        plt.colorbar(im, ax=ax0)
-
-        fname = os.path.join(out_dir, f"{ch}_ndrs_{i}.png")
-        fig.savefig(fname, format="png", dpi=300)
-
-        self.info(f"plot saved in {i}")
+        title = f"{ch} - num {i} - time {format_time(time_line[i])}"
+        self.save_frame(ndrs[i], title, os.path.join(out_dir, f"{ch}_ndrs_{i}.png"))
 
     def load_ndrs(self, ch: str, f: h5py.File) -> tuple[np.ndarray, u.Quantity, int]:
         """

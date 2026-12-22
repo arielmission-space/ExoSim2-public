@@ -56,6 +56,7 @@ flag                          description
 ``-o``, ``--output``          output file
 ``-P``, ``--plot``            run the associated plotter (:ref:`plotter`)
 ``-n``, ``--nThreads``        number of threads for parallel processing
+``--seed``                    random seed, in place of the ``random_seed`` of the configuration file
 ``-d``, ``--debug``           debug-mode screen output
 ``-l``, ``--log``             write the log output to a file
 ============================  =======================================================================
@@ -63,6 +64,10 @@ flag                          description
 The configuration file must be an `.xml` file and the output file an `.h5` file
 (see :ref:`h5`). ``-n`` must be followed by an integer. ``-d`` and ``-l`` take no
 argument: listing them is enough to enable the option.
+
+The random seed is read from the ``random_seed`` keyword of the main
+configuration file, so the same file gives the same random draws. ``--seed``
+replaces it for one run (see :ref:`random_seed`).
 
 
 Understanding the outputs

@@ -421,6 +421,11 @@ class JobManager:
         """
         if not self._atexit_registered:
             self._atexit_registered = True
+            # Ensure multiprocessing registers its own atexit hook before ours so
+            # LIFO execution terminates children before multiprocessing tries to
+            # join them.
+            import multiprocessing.util  # noqa: F401
+
             atexit.register(self.shutdown)
         if self._signals_installed:
             return

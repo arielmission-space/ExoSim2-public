@@ -5,7 +5,7 @@ Photon noise
 ============
 
 `ExoSim` can compute the photon noise for every signal in the radiometric table,
-and :class:`~exosim.tasks.radiometric.computePhotonNoise.ComputePhotonNoise` is
+and :class:`~exosim.tasks.radiometric.compute_photon_noise.ComputePhotonNoise` is
 the task that does it.
 
 The first thing to consider is that part of the observing time is lost to
@@ -37,26 +37,31 @@ If the description contains a photon-noise margin :math:`\chi`, the variance
 becomes :math:`Var[S_{eff}] = (1+\chi) \cdot Var[S_{eff}]`. The task returns the
 noise :math:`\sigma = \sqrt{Var[S_{eff}]}`.
 
-The duty-cycle efficiency is set in the radiometric configuration:
+The duty-cycle efficiency is the ``observation_efficiency`` of the radiometric
+configuration:
 
 .. code-block:: xml
 
     <channel> channel_name
         <radiometric>
-            <duty_cycle> 0.8 </duty_cycle>
+            <observation_efficiency> 0.8 </observation_efficiency>
         </radiometric>
     </channel>
 
-If it is not specified, the duty cycle defaults to 1.0, that is 100% observing
-efficiency.
+If it is not specified, it defaults to 1.0, that is 100% observing efficiency.
+Earlier versions of this page called the keyword ``duty_cycle``, which the code
+does not read: a configuration that still uses that name gets an efficiency of
+1.0.
 
-For each channel, the task can be run from a script with:
+For each channel, the task can be run from a script. The recipe multiplies the
+signal by the efficiency before it calls the task, so here we do the same:
 
 .. code-block:: python
 
     import exosim.tasks.radiometric as radiometric
 
     computePhotonNoise = radiometric.ComputePhotonNoise()
-    phot_noise = computePhotonNoise(signal=table['signal_name'],
+    phot_noise = computePhotonNoise(signal=table['signal_name']
+                                    * table['observation_efficiency'],
                                     description=description,
                                     multiaccum_gain=table['multiaccum_shot_gain'])

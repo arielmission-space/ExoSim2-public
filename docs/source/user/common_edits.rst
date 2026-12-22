@@ -22,6 +22,32 @@ result.
    configuration, while the MCP ``validate_config`` tool reports the parsed
    sections and any error without running anything.
 
+The same configuration in YAML
+==============================
+
+A YAML file uses the same names as the XML one and is read in the same way. A
+section is a mapping, ``value`` holds the content of an element and ``unit`` its
+unit, and a list repeats an element, as for the channels:
+
+.. code-block:: yaml
+
+    ConfigPath: /path/to/examples
+    wl_grid:
+      wl_min:
+        value: 0.5
+        unit: micron
+      wl_max:
+        value: 7.8
+        unit: micron
+    payload:
+      channel:
+        - value: Photometer
+          config: __ConfigPath__/photometer.xml
+        - value: Spectrometer
+          config: __ConfigPath__/spectrometer.xml
+
+A value without a unit can be written directly, as ``ConfigPath`` above.
+
 Change the wavelength range
 ===========================
 

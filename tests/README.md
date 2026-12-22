@@ -1,11 +1,11 @@
-# ExoSim 2.0 - New Test Structure
+# ExoSim 2 tests
 
-This directory contains the refactored test structure for ExoSim 2.0. It is meant to be easier to maintain and to read, and to grow with the test suite.
+This directory contains the tests of ExoSim 2. The structure is meant to be easier to maintain and to read, and to grow with the test suite.
 
 ## Structure Overview
 
 ```
-test_suite/
+tests/
 ├── conftest.py                 # Main test configuration and fixtures
 ├── unit/                       # Unit tests (fast, isolated)
 │   ├── core/                   # Core functionality tests
@@ -91,38 +91,38 @@ test_suite/
 
 ### Run All Tests
 ```bash
-pytest test_suite/
+pytest tests/
 ```
 
 ### Run by Category
 ```bash
 # Unit tests only (fast)
-pytest test_suite/unit/
+pytest tests/unit/
 
 # Integration tests
-pytest test_suite/integration/
+pytest tests/integration/
 
 # End-to-end tests
-pytest test_suite/e2e/
+pytest tests/e2e/
 ```
 
 ### Run by Component
 ```bash
 # Task-related tests
-pytest test_suite/unit/tasks/
+pytest tests/unit/tasks/
 
 # Recipe tests
-pytest test_suite/integration/recipes/
+pytest tests/integration/recipes/
 ```
 
 ### Run with Coverage
 ```bash
-pytest test_suite/ --cov=src/exosim --cov-report=html
+pytest tests/ --cov=exosim --cov-report=html
 ```
 
 ## Migration Notes
 
-This structure replaces the previous flat test structure in `tests/`. The main improvements are:
+This structure replaces the previous one, where all the tests were in one flat folder. The main improvements are:
 
 1. **Logical Organization**: Tests grouped by purpose and scope
 2. **Parallel Execution**: Different test types can be run independently

@@ -15,9 +15,9 @@ Optical elements
 
 As with the :ref:`foregrounds`, every piece of the optical chain is parsed as an
 optical element by
-:class:`~exosim.tasks.parse.parseOpticalElement.ParseOpticalElement`, and
+:class:`~exosim.tasks.parse.parse_optical_element.ParseOpticalElement`, and
 several optical elements together form a path parsed by
-:class:`~exosim.tasks.parse.parsePath.ParsePath`.
+:class:`~exosim.tasks.parse.parse_path.ParsePath`.
 
 Each optical element is defined in the `.xml` configuration file under the
 `optical_path` keyword:
@@ -230,7 +230,7 @@ Load from HDF5 file
 ^^^^^^^^^^^^^^^^^^^
 
 The user can also load an optical element from an HDF5 file, with
-:class:`~exosim.tasks.load.load_optical_element.LoadOpticalElementHDF5`:
+:class:`~exosim.tasks.load.load_optical_element_hdf5.LoadOpticalElementHDF5`:
 
 .. code-block:: xml
 
@@ -272,11 +272,33 @@ and its emissivity from the group of ``M2``, in the same file:
 ``emissivity_hdf5_file`` and ``emissivity_wavelength_key`` would take it from
 another file. The same works for ``efficiency`` and ``radiance``.
 
+Elements kept in memory
+^^^^^^^^^^^^^^^^^^^^^^^
+
+The optical elements do not depend on the source, so in a run over many targets
+each of them is computed once per process and then reused. An element is
+computed again when anything it depends on changes: its parameters or its table,
+the wavelength and time grids, or the size or modification time of its HDF5
+files. To compute an element every time, add ``cache`` to it:
+
+.. code-block:: xml
+
+    <opticalElement> M1
+        <type>surface</type>
+        <cache>False</cache>
+        ...
+    </opticalElement>
+
+An element with a ``task_model`` written by the user is always computed, because
+its model may depend on something else. If the model depends only on its inputs,
+write ``cacheable = True`` in the body of the class, and return the files it
+reads, if any, from the ``data_files`` method.
+
 Parsing the path
 ----------------
 
 When several optical elements are listed,
-:class:`~exosim.tasks.parse.parsePath.ParsePath` keeps them in the `.xml` order
+:class:`~exosim.tasks.parse.parse_path.ParsePath` keeps them in the `.xml` order
 and propagates the light from top to bottom. The radiance of the first element
 is multiplied by the transmission of the second, then the radiance of the second
 is added. That result is multiplied by the transmission of the third, and the
@@ -304,7 +326,7 @@ where :math:`I_{opt, i}` is the radiance of optical element :math:`i` and
     matters. Elements further from the detector must be written first in the
     `.xml` file.
 
-:class:`~exosim.tasks.parse.parsePath.ParsePath` can also chain optical paths
+:class:`~exosim.tasks.parse.parse_path.ParsePath` can also chain optical paths
 together. If another path has already been parsed (for example the
 :ref:`foregrounds` path), use the `light_path` keyword to set it as the starting
 point for the new one. Chaining paths this way leaves a single equivalent
@@ -322,7 +344,7 @@ optical element in front of the detector. In terms of the equations above:
 where :math:`opt,1` is the first element of the new chain and :math:`prev` is
 the result of the previous chain.
 
-The output of :class:`~exosim.tasks.parse.parsePath.ParsePath` is not a single
+The output of :class:`~exosim.tasks.parse.parse_path.ParsePath` is not a single
 radiance and transmission but a dictionary of several radiances. When the light
 reaches the slit it is diffused, but because the diffusion is computed on the
 focal plane, the code records the information and starts collecting the light
@@ -363,7 +385,7 @@ The common optics path is described under the `Telescope` keyword:
     </Telescope>
 
 When the payload has several channels, it is more efficient to estimate this
-contribution first, with :class:`~exosim.tasks.parse.parsePath.ParsePath`. If the
+contribution first, with :class:`~exosim.tasks.parse.parse_path.ParsePath`. If the
 :ref:`foregrounds` were parsed earlier, attach them to this path:
 
 .. code-block:: python
@@ -390,7 +412,7 @@ Channel optical path
 --------------------
 
 Each channel can define and parse its own optical path, either with
-:class:`~exosim.tasks.parse.parsePath.ParsePath` or through the
+:class:`~exosim.tasks.parse.parse_path.ParsePath` or through the
 :class:`~exosim.models.channel.Channel` class.
 
 The :class:`~exosim.models.channel.Channel` class holds all the routing needed
@@ -401,7 +423,7 @@ dictionary describing the channel plus the :ref:`wavelength grid` and
 
 .. code-block:: python
 
-    from exosim.models import Channel
+    from exosim.models.channel import Channel
 
     with output.use(append=True, cache=True) as out:
 

@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import astropy.units as u
 import numpy as np
 from astropy.table import Table
@@ -102,6 +100,9 @@ class AddCosmicRays(Task):
         - Cross: Saturates five pixels in a cross shape.
         - Horizontal rectangle: Saturates six pixels in a horizontal rectangle shape.
         - Vertical rectangle: Saturates six pixels in a vertical rectangle shape.
+
+        At the edges of the detector, the pixels of the shape that fall off it
+        are left out, both from the data and from the table of the events.
         """
         # Extract relevant parameters from the provided dictionary
         rate = parameters["detector"]["cosmic_rays_rate"].astype(np.float64)
@@ -130,33 +131,34 @@ class AddCosmicRays(Task):
         # Get interaction shapes and their probabilities
         shapes, probs = self.shapes_and_probs(parameters["detector"])
 
-        # Initialize a table to store information about the cosmic ray events
-        storing_info = Table(
-            names=(
-                "Sub-exposure",
-                "spectral_pix",
-                "spatial_pix",
-                "saturated_pix_rand",
-                "saturated_pix_seed",
-                "saturated_pix",
-            ),
-            dtype=("i4", "i4", "i4", "f8", "i8", "U16"),
-        )
+        # Collect event rows in a list and build the Table once after the loop
+        # (calling Table.add_row per event is quadratic in the number of events).
+        rows: list[list] = []
 
         # Iterate over the sub-exposures and add cosmic ray events
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="adding cosmic rays"
         ):
-            data = deepcopy(subexposures.dataset[chunk])
             events_counter_chunk = events_counter[chunk[0]]
+            n_frames = len(events_counter_chunk)
+            if int(events_counter_chunk.sum()) == 0:
+                # Skip HDF5 read/write when no event hits this chunk, advancing
+                # the seed exactly as two empty choice() calls per frame would.
+                if RunConfig.random_seed is not None:
+                    RunConfig._set_seed(RunConfig.random_seed + 2 * n_frames)
+                continue
+
+            data = subexposures.dataset[chunk]
+            n_rows, n_cols = data.shape[1:]
             for t in range(data.shape[0]):
+                n_events = int(events_counter_chunk[t])
+                if n_events == 0:
+                    if RunConfig.random_seed is not None:
+                        RunConfig._set_seed(RunConfig.random_seed + 2)
+                    continue
                 # Randomly select pixels for the cosmic ray events
-                x_pix = RunConfig.random_generator.choice(
-                    spectral_pix, events_counter_chunk[t]
-                )
-                y_pix = RunConfig.random_generator.choice(
-                    spatial_pix, events_counter_chunk[t]
-                )
+                x_pix = RunConfig.random_generator.choice(spectral_pix, n_events)
+                y_pix = RunConfig.random_generator.choice(spatial_pix, n_events)
 
                 for x, y in zip(x_pix, y_pix, strict=False):
                     info_row = [chunk[0].start + t, x, y]
@@ -176,18 +178,39 @@ class AddCosmicRays(Task):
 
                     shape_str = ""
                     for i, j in zip(shape[0], shape[1], strict=False):
-                        shape_str += f"({i + x}, {j + y})"
-                        try:
-                            data[t, j + y, i + x] = well_depth
-                        except IndexError:
+                        # A pixel off the detector is not saturated. The check
+                        # covers both sides: before the first pixel the index
+                        # is -1, which numpy reads as the opposite edge.
+                        if not (0 <= i + x < n_cols and 0 <= j + y < n_rows):
                             continue
+                        shape_str += f"({i + x}, {j + y})"
+                        data[t, j + y, i + x] = well_depth
 
                     info_row.append(shape_str)
-                    storing_info.add_row(info_row)
+                    rows.append(info_row)
 
             # Update the sub-exposure data
             subexposures.dataset[chunk] = data
-            subexposures.output.flush()
+
+        subexposures.output.flush()
+
+        # Initialize a table to store information about the cosmic ray events
+        table_names = (
+            "Sub-exposure",
+            "spectral_pix",
+            "spatial_pix",
+            "saturated_pix_rand",
+            "saturated_pix_seed",
+            "saturated_pix",
+        )
+        # wide enough for the longest list of pixels, or it would be cut
+        width = max([16, *(len(row[-1]) for row in rows)])
+        table_dtype = ("i4", "i4", "i4", "f8", "i8", f"U{width}")
+        storing_info = (
+            Table(rows=rows, names=table_names, dtype=table_dtype)
+            if rows
+            else Table(names=table_names, dtype=table_dtype)
+        )
 
         # Write the cosmic ray events information to the output file if provided
         if output and issubclass(output.__class__, Output):

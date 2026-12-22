@@ -30,7 +30,8 @@ class ComputeObservationEfficiency(Task):
     Raises
     ------
     TypeError
-        If the output is not a float.
+        If the output is neither a float nor a one-dimensional array of floats
+        with one value per bin of the channel.
 
     """
 
@@ -51,7 +52,20 @@ class ComputeObservationEfficiency(Task):
         observation_efficiency = self.model(
             radiometric_table, description, channel_name
         )
-        if not isinstance(observation_efficiency, float | np.floating):
+        # one value for the channel, or one value per bin (as from the dead time)
+        is_value = isinstance(observation_efficiency, float | np.floating)
+        table = QTable(radiometric_table)
+        n_bins = (
+            int(np.sum(table["ch_name"] == channel_name))
+            if channel_name
+            else len(table)
+        )
+        is_per_bin = (
+            type(observation_efficiency) is np.ndarray
+            and observation_efficiency.shape == (n_bins,)
+            and np.issubdtype(observation_efficiency.dtype, np.floating)
+        )
+        if not (is_value or is_per_bin):
             self.error("wrong output format")
             raise TypeError("wrong output format")
         self.set_output(observation_efficiency)

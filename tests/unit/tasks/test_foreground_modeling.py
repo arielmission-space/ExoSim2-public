@@ -6,18 +6,14 @@ including direct modeling with zodiacal factors, coordinate-based
 estimation, and integration with parsing functionality.
 """
 
-import logging
 import os
 
 import astropy.units as u
 import numpy as np
 import pytest
 
-from exosim.log import set_log_level
 from exosim.tasks.foregrounds import EstimateZodi
 from exosim.tasks.parse import ParseZodi
-
-set_log_level(logging.DEBUG)
 
 
 def exolib_bb_model(wl, T):
@@ -122,6 +118,64 @@ class TestZodiacal:
         np.testing.assert_array_almost_equal(
             zodi_known.data / zodi.data, np.ones_like(zodi.data), decimal=5
         )
+
+    @staticmethod
+    def _small_map(path, ra, dec, coeff):
+        """Write a zodiacal map with the given points, in the format of the default one."""
+        from astropy.io.misc.hdf5 import write_table_hdf5
+        from astropy.table import Table
+
+        table = Table(
+            {"ra_icrs": ra, "dec_icrs": dec, "zodi_coeff": coeff},
+        )
+        write_table_hdf5(table, str(path), path="__astropy_table__")
+        return str(path)
+
+    def test_nearest_point_across_ra_zero(self, tmp_path):
+        # RA 0.05 deg is 0.15 deg from RA 359.9 deg, but 9.95 deg from RA 10 deg
+        zodi_map = self._small_map(
+            tmp_path / "map.h5", [359.9, 10.0], [0.0, 0.0], [1.0, 2.0]
+        )
+        task = EstimateZodi()
+        task.set_log_name()
+        coeff = task.zodiacal_fit_direction((0.05 * u.deg, 0.0 * u.deg), zodi_map)
+        assert coeff == 1.0
+
+    def test_nearest_point_near_the_pole(self, tmp_path):
+        # at dec 85 deg, 20 deg in RA are about 1.7 deg on the sky,
+        # nearer than the point 3 deg away in dec
+        zodi_map = self._small_map(
+            tmp_path / "map.h5", [20.0, 0.0], [85.0, 82.0], [1.0, 2.0]
+        )
+        task = EstimateZodi()
+        task.set_log_name()
+        coeff = task.zodiacal_fit_direction((0.0 * u.deg, 85.0 * u.deg), zodi_map)
+        assert coeff == 1.0
+
+    def test_coordinates_without_units_are_degrees(self, tmp_path):
+        zodi_map = self._small_map(
+            tmp_path / "map.h5", [359.9, 10.0], [0.0, 0.0], [1.0, 2.0]
+        )
+        task = EstimateZodi()
+        task.set_log_name()
+        assert task.zodiacal_fit_direction((9.0, 0.0), zodi_map) == 2.0
+
+    def test_coordinates_as_read_from_xml(self, tmp_path):
+        # <coordinates> (9, 0) </coordinates> arrives as a string
+        zodi_map = self._small_map(
+            tmp_path / "map.h5", [359.9, 10.0], [0.0, 0.0], [1.0, 2.0]
+        )
+        task = EstimateZodi()
+        task.set_log_name()
+        assert task.zodiacal_fit_direction(" (9.0, 0.0) ", zodi_map) == 2.0
+
+    def test_coordinates_that_are_not_angles(self, tmp_path):
+        task = EstimateZodi()
+        task.set_log_name()
+        with pytest.raises(TypeError, match="ra, dec"):
+            task.zodiacal_fit_direction((1 * u.m, 0 * u.deg))
+        with pytest.raises(TypeError, match="ra, dec"):
+            task.zodiacal_fit_direction("(1, 2, 3)")
 
 
 class TestZodiacalParse:

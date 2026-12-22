@@ -65,6 +65,13 @@ spatial_size            size of the aperture in the spatial direction
 aperture_shape          shape of the aperture (rectangular or elliptical)
 ====================    ====================================================
 
+Centres and sizes are in pixels, with the convention of :mod:`photutils`: the
+centre of pixel :math:`i` is at :math:`i`, so an axis of :math:`n` pixels goes
+from :math:`-0.5` to :math:`n - 0.5`. The apertures that follow the PSF are
+centred on the pixel :math:`n // 2` of each axis, where the focal plane puts the
+PSF. The modes that sum a whole row or column are centred on :math:`(n - 1) / 2`
+and are :math:`n` pixels long, so they cover every pixel.
+
 The rest of this page describes the options of the
 :class:`~exosim.tasks.task.Task`.
 

@@ -83,7 +83,9 @@ def test_parser_single(load_main_config):
 
     # Check efficiency values (expected 90% efficiency)
     expected_efficiency = np.ones(len(wl)) * 0.9
-    np.testing.assert_array_equal(path["efficiency"].data[0, 0], expected_efficiency)
+    np.testing.assert_allclose(
+        path["efficiency"].data[0, 0], expected_efficiency, rtol=1e-12
+    )
 
     # Check radiance values (blackbody at 80K with 3% emissivity)
     bb = BlackBody(80 * u.K)

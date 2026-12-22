@@ -125,6 +125,26 @@ class CreateFocalPlaneArray(Task):
 
         del focal_plane_array
 
+    @staticmethod
+    def _poly_degree(parameters):
+        """
+        Degree of the polynomial fitted to the wavelength solution.
+
+        The dispersion law and the centring of the pixel array must use the
+        same polynomial, so both take the degree from here.
+
+        Parameters
+        ----------
+        parameters : dict
+            Channel parameters dictionary
+
+        Returns
+        -------
+        int
+            ``poly_degree`` of the ``wl_solution`` section, 2 if missing
+        """
+        return int(parameters["wl_solution"].get("poly_degree", 2))
+
     def _wav_osr(self, wl_solution, key, parameters, pix_osr):
         if np.all(np.asarray(wl_solution[key]) == 0):
             # no dispersion along this axis: the wavelength is flat
@@ -137,7 +157,7 @@ class CreateFocalPlaneArray(Task):
             par = np.polyfit(
                 wl_solution[key].to(u.um).value,
                 wl_solution["wavelength"].to(u.um).value,
-                2,
+                self._poly_degree(parameters),
             )
 
             # Compute the spectral dispersion law
@@ -176,9 +196,6 @@ class CreateFocalPlaneArray(Task):
             Centered pixel array
         """
 
-        # Get polynomial degree from config or use default
-        poly_degree = parameters["wl_solution"].get("poly_degree", 2)
-
         if "center" in parameters["wl_solution"]:
             # Compute dispersion law (pixel -> wavelength) by fitting
             # `wl_solution[key]` (pixel positions) -> `wl_solution["wavelength"]`.
@@ -187,7 +204,7 @@ class CreateFocalPlaneArray(Task):
             par = np.polyfit(
                 wl_solution[key].to(u.um).value,
                 wl_solution["wavelength"].to(u.um).value,
-                poly_degree,
+                self._poly_degree(parameters),
             )
             # Pixel array center position
             array_center = (spectral_pix_osr[0] + spectral_pix_osr[-1]) / 2

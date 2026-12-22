@@ -177,8 +177,35 @@ def _get_git_info() -> tuple[str | None, str | None]:
         return None, None
 
     try:
+        if os.path.isfile(git_folder):
+            # Git worktree: .git is a file containing "gitdir: <path>"
+            with open(git_folder) as fp:
+                first_line = fp.read().strip()
+            if not first_line.startswith("gitdir:"):
+                return None, None
+            raw_gitdir = first_line[len("gitdir:") :].strip()
+            head_dir = (
+                raw_gitdir
+                if os.path.isabs(raw_gitdir)
+                else os.path.join(base_dir, raw_gitdir)
+            )
+            commondir_file = os.path.join(head_dir, "commondir")
+            if os.path.isfile(commondir_file):
+                with open(commondir_file) as fp:
+                    raw_common = fp.read().strip()
+                refs_dir = (
+                    raw_common
+                    if os.path.isabs(raw_common)
+                    else os.path.join(head_dir, raw_common)
+                )
+            else:
+                refs_dir = head_dir
+        else:
+            head_dir = git_folder
+            refs_dir = git_folder
+
         # Read HEAD to find current branch/ref
-        with open(os.path.join(git_folder, "HEAD")) as fp:
+        with open(os.path.join(head_dir, "HEAD")) as fp:
             ref = fp.read().strip()
 
         if ref.startswith("ref: "):
@@ -190,7 +217,7 @@ def _get_git_info() -> tuple[str | None, str | None]:
 
             # Read commit hash
             try:
-                with open(os.path.join(git_folder, ref_path)) as fp:
+                with open(os.path.join(refs_dir, ref_path)) as fp:
                     commit_hash = fp.read().strip()
             except FileNotFoundError:
                 # Might be a packed ref or detached HEAD

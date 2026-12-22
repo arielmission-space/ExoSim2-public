@@ -23,7 +23,7 @@ The saturation time is the longest exposure the detector can take before a pixel
 fills up. The default task
 :class:`~exosim.tasks.radiometric.saturation_channel.SaturationChannel` computes
 it, and it leaves the calculation to
-:class:`~exosim.tasks.radiometric.compute_saturation.ComputeSaturation`:
+:class:`~exosim.tasks.instrument.compute_saturation.ComputeSaturation`:
 
 .. math::
 

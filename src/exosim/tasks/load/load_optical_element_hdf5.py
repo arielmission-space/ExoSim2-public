@@ -45,9 +45,34 @@ class LoadOpticalElementHDF5(LoadOpticalElement):
         optical element efficiency
     """
 
+    cacheable = True
+
     def __init__(self):
         super().__init__()
         self.set_log_name()  # Ensure that the logger is properly initialized
+
+    def data_files(self, parameters) -> list:
+        """
+        The HDF5 files of the curves of the element.
+
+        Parameters
+        ----------
+        parameters: dict
+            parameters of the element
+
+        Returns
+        -------
+        list of str
+            paths of the files
+
+        Examples
+        --------
+        >>> LoadOpticalElementHDF5().data_files(
+        ...     {"hdf5_file": "a.h5", "emissivity_hdf5_file": "b.h5"}
+        ... )
+        ['a.h5', 'b.h5']
+        """
+        return [v for k, v in parameters.items() if str(k).endswith("hdf5_file")]
 
     def _get_data(self, parameters, wl, tt, key, signal_type):
         """

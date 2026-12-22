@@ -8,7 +8,7 @@ from exosim.tasks import radiometric
 def update_total_noise(table: QTable, logger=None) -> QTable:
     """
     Updates the total noise column in the radiometric table.
-    It uses the :class:`~exosim.tasks.radiometric.computeTotalNoise.ComputeTotalNoise`
+    It uses the :class:`~exosim.tasks.radiometric.compute_total_noise.ComputeTotalNoise`
     to compute the total noise based on the existing columns in the table.
     The total noise is computed from the photon noise and other relevant parameters.
     Parameters

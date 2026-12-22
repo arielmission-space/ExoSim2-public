@@ -199,7 +199,7 @@ Prepare the output with:
     output = SetOutput('output_file.h5')
 
 This sets `output_file.h5` as the output file. To use it, call
-:func:`~exosim.output.setOutput.SetOutput.use`, which returns an
+:func:`~exosim.output.set_output.SetOutput.use`, which returns an
 :class:`~exosim.output.output.Output` object:
 
 .. code-block:: python

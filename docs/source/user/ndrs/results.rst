@@ -5,7 +5,7 @@ Merge NDRs and results
 ======================
 
 The NDRs of the same group are merged automatically by
-:class:`~exosim.tasks.detector.mergeGroups.MergeGroups`. This
+:class:`~exosim.tasks.detector.merge_groups.MergeGroups`. This
 :class:`~exosim.tasks.task.Task` iterates over the exposures, finds all the NDRs
 of the same group, and averages them into a single NDR.
 

@@ -22,6 +22,12 @@ from exosim.utils import RunConfig
 
 
 @pytest.fixture
+def test_data_dir(tmp_path):
+    """A folder of its own for each test: these tests only write there."""
+    return tmp_path
+
+
+@pytest.fixture
 def skip_plot():
     """Fixture to control whether plotting tests are skipped."""
     return True  # Skip plotting tests by default
@@ -209,6 +215,9 @@ class TestDeadPixelMap:
         test_x = []
         test_y = []
 
+        # start from a known seed: otherwise the draws, and whether the 10%
+        # tolerance below holds, depend on the tests that ran before
+        RunConfig.random_seed = seed
         # Generate multiple realizations to test statistical properties
         for i in range(1000):
             RunConfig.random_seed += i

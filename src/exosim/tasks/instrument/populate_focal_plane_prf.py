@@ -3,6 +3,7 @@ import numpy as np
 from scipy.interpolate import interp1d
 
 import exosim.tasks.instrument as instrument
+from exosim.tasks.instrument.populate_focal_plane import explicit_psf_window
 from exosim.tasks.task import Task
 from exosim.utils.klass_factory import find_task
 from exosim.utils.prf import (
@@ -11,7 +12,6 @@ from exosim.utils.prf import (
     build_prf_tables,
     cached_tables,
     deposit_prf,
-    file_signature,
     fine_pixel_response,
     node_weights,
     physical_axis_edges,
@@ -20,6 +20,7 @@ from exosim.utils.prf import (
     wavelength_coverage,
     wavelength_to_subpixel,
 )
+from exosim.utils.process_cache import file_signature
 from exosim.utils.psf import create_psf, scale_psf_image
 
 
@@ -248,10 +249,12 @@ class PopulateFocalPlanePrf(Task):
         # the PAOS tables are extended beyond the PAOS wavelengths up to the band
         config["band"] = PopulateFocalPlanePrf.band_edges(parameters, focal_plane)
         if "psf_task" not in psf_pars:
-            psf.setdefault("nzero", 4)
+            # nzero is not given a default here: without it the window is the
+            # detector, with nzero=4 it is set by the dark rings (load_fine_psf)
             psf.setdefault("prf_nodes", DEFAULT_PRF_NODES)
-            if "size" in psf_pars:
-                # the size of the window is given in sub-pixels
+            if explicit_psf_window(psf_pars) is not None:
+                # the size of the window is given in focal-plane sub-pixels,
+                # so the fine window depends on the oversampling
                 config["oversampling"] = osf
         return prf_cache_key(config)
 
@@ -318,12 +321,10 @@ class PopulateFocalPlanePrf(Task):
             nodes = np.array([hi])
         shape_rows, shape_cols = focal_plane.data[0].shape
         n_rows, n_cols = shape_rows // osf, shape_cols // osf
-        if "size_x" in psf_pars or "size_y" in psf_pars:
+        window = explicit_psf_window(psf_pars)
+        if window is not None:
             # explicit window, in focal plane sub-pixels
-            array_size = [
-                _fine_size(psf_pars["size_y"], sampling, osf),
-                _fine_size(psf_pars["size_x"], sampling, osf),
-            ]
+            array_size = [_fine_size(size, sampling, osf) for size in window]
         elif "nzero" in psf_pars:
             # explicit number of dark rings
             array_size = None

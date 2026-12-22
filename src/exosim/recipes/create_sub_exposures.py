@@ -1,5 +1,4 @@
 import os
-from collections import OrderedDict
 
 import h5py
 
@@ -21,14 +20,12 @@ from exosim.tasks.subexposures import (
     PrepareInstantaneousReadOut,
 )
 from exosim.utils.ascii_arts import astronomer2
+from exosim.utils.channels import channels_by_name
 from exosim.utils.iterators import iterate_over_chunks
 from exosim.utils.klass_factory import find_and_run_task
 from exosim.utils.prepare_recipes import (
-    clean_config_files,
-    copy_input_files,
-    load_options,
+    start_recipe,
 )
-from exosim.utils.run_config import RunConfig
 from exosim.utils.timed_class import TimedClass
 
 
@@ -80,13 +77,10 @@ class CreateSubExposures(TimedClass, log.Logger):
         """
 
         super().__init__()
-        self.graphics(astronomer2)
-        RunConfig.stats()
-        self.announce("started")
-        clean_config_files()
         self.input = input_file
-        self.mainConfig, self.payloadConfig = load_options(options_file)
-        copy_input_files(os.path.dirname(os.path.abspath(output_file)))
+        self.mainConfig, self.payloadConfig = start_recipe(
+            self, astronomer2, options_file, output_file
+        )
 
         self.jitter_spa, self.jitter_spe, self.jitter_time = None, None, None
         output = SetOutput(output_file)
@@ -130,11 +124,7 @@ class CreateSubExposures(TimedClass, log.Logger):
                 # load the focal plane
                 fp, frg_fp, bkg_fp = self.load_focal_plane(ch)
 
-                # determine if only a channel is provided or a list of channels
-                if isinstance(self.payloadConfig["channel"], OrderedDict):
-                    ch_param = self.payloadConfig["channel"][ch]
-                else:
-                    ch_param = self.payloadConfig["channel"]
+                ch_param = channels_by_name(self.payloadConfig["channel"])[ch]
 
                 # prepare the readout task
                 (
@@ -265,40 +255,17 @@ class CreateSubExposures(TimedClass, log.Logger):
                         out_se.dataset, desc="adding background stars"
                     ):
                         out_se.dataset[chunk] += bkg_se.dataset[chunk]
-                        out_se.output.flush()
+                    out_se.output.flush()
 
                 # add the foregrounds to the sub-exposures
-                try:
-                    if ch_param["detector"]["add_foregrounds_to_se"]:
-                        out_se = addForegrounds(
-                            subexposures=out_se,
-                            frg_focal_plane=frg_fp,
-                            integration_time=integration_time,
-                        )
-                except KeyError:
-                    self.warning(
-                        "No indication for adding foregrounds found. Adding them by default."
-                    )
+                if self._wants_foregrounds(ch_param):
                     out_se = addForegrounds(
                         subexposures=out_se,
                         frg_focal_plane=frg_fp,
                         integration_time=integration_time,
                     )
 
-                # apply the QE map if present
-                try:
-                    qe_map_instance = find_and_run_task(
-                        ch_param["detector"], "qe_map_task", LoadQeMap
-                    )
-                    qe_map = qe_map_instance(
-                        parameters=ch_param,
-                        time=fp.time * fp.time_units,
-                        output=sim_grp,
-                    )
-                    applyQEMap = ApplyQeMap()
-                    out_se = applyQEMap(subexposures=out_se, qe_map=qe_map)
-                except KeyError:
-                    self.warning("No quantum efficiency variation map detected")
+                out_se = self._apply_qe_map(out_se, ch_param, fp, sim_grp)
                 # store the results in output
                 out_se.write()
 
@@ -307,6 +274,71 @@ class CreateSubExposures(TimedClass, log.Logger):
             self.info(f"output {output_file} size: {out.getsize():.3f}")
         self.log_runtime_complete("recipe ended", "info")
         self.announce("ended")
+
+    def _wants_foregrounds(self, ch_param: dict) -> bool:
+        """
+        Whether the foregrounds go into the sub-exposures of a channel.
+
+        It reads ``add_foregrounds_to_se`` in the ``detector`` section of the
+        channel. When the keyword is missing, the foregrounds are added, as
+        the documentation says, with a warning.
+
+        Parameters
+        ----------
+        ch_param: dict
+            channel description
+
+        Returns
+        -------
+        bool
+            True if the foregrounds are to be added
+        """
+        detector = ch_param.get("detector", {})
+        if "add_foregrounds_to_se" not in detector:
+            self.warning(
+                "No indication for adding foregrounds found. Adding them by default."
+            )
+            return True
+        return bool(detector["add_foregrounds_to_se"])
+
+    def _apply_qe_map(self, out_se, ch_param: dict, fp, sim_grp):
+        """
+        Apply the quantum-efficiency variation map of a channel, if it has one.
+
+        A channel has a map when its ``detector`` section names a
+        ``qe_map_task`` or a ``qe_map_filename`` (read by the default
+        :class:`~exosim.tasks.subexposures.load_qe_map.LoadQeMap`). Without
+        either, the sub-exposures are returned unchanged. Errors raised while
+        loading or applying a map are not caught: a map that was asked for and
+        cannot be used stops the run, rather than being skipped.
+
+        Parameters
+        ----------
+        out_se: :class:`~exosim.models.signal.Counts`
+            sub-exposures of the channel
+        ch_param: dict
+            channel description
+        fp: :class:`~exosim.models.signal.Signal`
+            focal plane, for its time grid
+        sim_grp: :class:`~exosim.output.output.OutputGroup`
+            group where the map is stored
+
+        Returns
+        -------
+        :class:`~exosim.models.signal.Counts`
+            the sub-exposures with the map applied, or unchanged
+        """
+        detector = ch_param.get("detector", {})
+        if "qe_map_task" not in detector and "qe_map_filename" not in detector:
+            self.warning("No quantum efficiency variation map detected")
+            return out_se
+        load_qe_map = find_and_run_task(detector, "qe_map_task", LoadQeMap)
+        qe_map = load_qe_map(
+            parameters=ch_param,
+            time=fp.time * fp.time_units,
+            output=sim_grp,
+        )
+        return ApplyQeMap()(subexposures=out_se, qe_map=qe_map)
 
     def load_focal_plane(self, ch: str) -> tuple[CountsPerSecond, CountsPerSecond]:
         """
@@ -337,31 +369,6 @@ class CreateSubExposures(TimedClass, log.Logger):
         self.debug(f"focal planes loaded from {ch}")
 
         return fp, frg_fp, bkg_fp
-
-    def load_source(self, ch: str, source: str) -> tuple[CountsPerSecond]:
-        """
-        It loads the channel focal plane from the input file:
-
-        Parameters
-        ----------
-        ch: str
-            channel name
-        source: str
-            source name
-
-        Returns
-        -------
-        :class:`~exosim.models.signal.CountsPerSecond`
-            source
-        """
-        with h5py.File(self.input, "r") as f:
-            file_path = os.path.join("channels", ch)
-            path = os.path.join(file_path, "sources")
-            source = load_signal(f[os.path.join(path, source)])
-
-        self.debug(f"{source} source loaded from {ch}")
-
-        return source
 
     def copy_simulation_data(self, ch: str, ch_grp: HDF5OutputGroup) -> HDF5OutputGroup:
         """

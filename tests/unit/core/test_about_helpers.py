@@ -94,6 +94,24 @@ class TestGitInfo:
         )
         assert about._get_git_info() == ("packed-branch", None)
 
+    def test_reads_branch_and_commit_from_a_worktree_git_file(
+        self, tmp_path, monkeypatch
+    ):
+        common_git = tmp_path / "common.git"
+        (common_git / "refs" / "heads").mkdir(parents=True)
+        (common_git / "refs" / "heads" / "worktree-branch").write_text("deadbeef1234\n")
+        worktree_git = common_git / "worktrees" / "wt"
+        worktree_git.mkdir(parents=True)
+        (worktree_git / "HEAD").write_text("ref: refs/heads/worktree-branch\n")
+        (worktree_git / "commondir").write_text("../..\n")
+        wt_root = tmp_path / "wt"
+        wt_root.mkdir()
+        (wt_root / ".git").write_text(f"gitdir: {worktree_git}\n")
+        monkeypatch.setattr(
+            about, "__file__", str(wt_root / "src" / "exosim" / "__about__.py")
+        )
+        assert about._get_git_info() == ("worktree-branch", "deadbeef1234")
+
 
 class TestVersionPredicates:
     def test_dev_and_release_are_mutually_exclusive(self):

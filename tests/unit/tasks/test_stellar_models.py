@@ -6,7 +6,6 @@ including Phoenix stellar models, custom SED files, and Planck blackbody
 models. It also includes tests for spectral plotting and binning functionality.
 """
 
-import logging
 import os
 
 import astropy.units as u
@@ -16,15 +15,11 @@ import pytest
 from astropy import constants as cc
 from astropy.io import ascii
 
-from exosim.log import set_log_level
 from exosim.tasks.sed import (
     CreatePlanckStar,
     LoadCustom,
     LoadPhoenix,
 )
-
-# Set logging level
-set_log_level(logging.DEBUG)
 
 
 def exolib_bb_model(wl, T):

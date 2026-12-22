@@ -5,6 +5,28 @@ from astropy.modeling.physical_models import BlackBody
 from exosim.models import signal as signal
 from exosim.tasks.task import Task
 from exosim.utils import checks as checks
+from exosim.utils.process_cache import (
+    ProcessCache,
+    cache_option,
+    content_digest,
+    file_signature,
+)
+
+# Ariel's payload has 46 different elements, about 13 MB in all
+OPTICAL_ELEMENT_CACHE_ENTRIES = 512
+OPTICAL_ELEMENT_CACHE_MAX_BYTES = 1 << 27
+
+_CACHE = ProcessCache(size=lambda element: sum(s.data.nbytes for s in element))
+
+
+def clear_optical_element_cache():
+    """Empties the cache of optical elements of this process and its counters."""
+    _CACHE.clear()
+
+
+def optical_element_cache_info() -> dict:
+    """Entries, bytes, hits and misses of the cache of this process."""
+    return _CACHE.info()
 
 
 class LoadOpticalElement(Task):
@@ -31,7 +53,22 @@ class LoadOpticalElement(Task):
     This is a default class with standardised inputs and outputs.
     The user can load this class and overwrite the "model" method
     to implement a custom Task to replace this.
+
+    An element does not depend on the target, so its radiance and efficiency
+    are kept in memory (up to :data:`OPTICAL_ELEMENT_CACHE_MAX_BYTES` per
+    process) and an element with the same inputs is not computed again: the
+    same parameters, tables included, on the same grids, and the same data
+    files (:meth:`data_files`). Each call returns its own copy.
+    ``<cache>False</cache>`` in the element computes it every time.
+
+    A class written by the user is not cached, because its model may depend on
+    something else. It can opt in with ``cacheable = True`` in its own body,
+    if the model depends only on the inputs and on :meth:`data_files`.
     """
+
+    #: whether equal inputs always give the same element. It is not inherited:
+    #: only the value set in the body of the class itself counts.
+    cacheable = True
 
     def __init__(self):
         """
@@ -54,6 +91,49 @@ class LoadOpticalElement(Task):
         wl = self.get_task_param("wavelength")
         tt = self.get_task_param("time")
 
+        key = self._cache_key(parameters, wl, tt)
+        if key is None:
+            self.set_output(list(self._load(parameters, wl, tt)))
+            return
+        element = _CACHE.get(
+            key,
+            lambda: self._load(parameters, wl, tt),
+            OPTICAL_ELEMENT_CACHE_ENTRIES,
+            OPTICAL_ELEMENT_CACHE_MAX_BYTES,
+        )
+        # copies: the caller multiplies the radiance and sets its metadata
+        self.set_output([s.copy() for s in element])
+
+    def data_files(self, parameters) -> list:
+        """
+        The files read by :meth:`model`. If one of them changes, the element
+        is loaded again. None by default: the table of the element is already
+        in ``parameters["data"]``.
+
+        Parameters
+        ----------
+        parameters: dict
+            parameters of the element
+
+        Returns
+        -------
+        list of str
+            paths of the files
+        """
+        return []
+
+    def _cache_key(self, parameters, wl, tt):
+        """Key of the element in the cache, ``None`` if it is not cached."""
+        if not cache_option(parameters.get("cache", True), "<cache>"):
+            return None
+        if not vars(type(self)).get("cacheable", False):
+            return None
+        files = [file_signature(f) for f in self.data_files(parameters)]
+        digest = content_digest([parameters, wl, tt, files])
+        return None if digest is None else (type(self), digest)
+
+    def _load(self, parameters, wl, tt):
+        """Runs :meth:`model` and checks its output."""
         radiance, efficiency = self.model(parameters=parameters, wavelength=wl, time=tt)
 
         # checking output
@@ -64,7 +144,7 @@ class LoadOpticalElement(Task):
             self.error("wrong output format")
             raise u.UnitConversionError("wrong output format")
 
-        self.set_output([radiance, efficiency])
+        return radiance, efficiency
 
     def model(self, parameters, wavelength, time):
         r"""

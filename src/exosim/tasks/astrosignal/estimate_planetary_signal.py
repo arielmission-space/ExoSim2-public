@@ -151,19 +151,23 @@ class EstimatePlanetarySignal(EstimateAstronomicalSignal):
         timeline = input_timeline[start_t:end_t]
         self.debug(f"edited timeline size: {timeline.size}")
 
-        # iterate over the wavelength grid
+        # iterate over the distinct light curves of the wavelength grid
         self.debug("computing the transit model")
+        first, inverse = distinct_light_curves(rp, ldc)
+        self.debug(f"{first.size} distinct light curves for {wl_grid.size} wavelengths")
         # one process for each job (joblib's default backend): batman holds the
         # GIL, so threads did not run at the same time
         out_model_list = Parallel(n_jobs=RunConfig.n_job)(
             delayed(transit_light_curve)(i, rp, ldc, timeline, params, transittype)
             for i in tqdm(
-                range(wl_grid.size),
-                total=wl_grid.size,
+                first,
+                total=first.size,
                 desc="building transit model over wavelengths",
             )
         )
-        out_model = np.array(out_model_list)
+        # each wavelength takes the curve computed for its radius and
+        # coefficients: the same inputs give the same curve
+        out_model = np.array(out_model_list)[inverse]
 
         return timeline, out_model
 
@@ -298,32 +302,58 @@ class EstimatePlanetarySignal(EstimateAstronomicalSignal):
         self.debug(f"transit duration: {t14}")
         return t14
 
-    def _compute_transit_model(self, i, rp, ldc, timeline, params, transittype):
-        """
-        Compute the transit model for a single wavelength index, with
-        :func:`transit_light_curve`.
 
-        Parameters
-        ----------
-        i : int
-            Wavelength index.
-        rp : np.ndarray
-            Array of planet radius values for each wavelength.
-        ldc : np.ndarray
-            Array of limb darkening coefficients.
-        timeline : astropy.units.Quantity
-            Timeline reduced to the transit duration.
-        params : batman.TransitParams
-            Transit parameters, not modified.
-        transittype : str
-            Type of transit (e.g. 'primary').
+def distinct_light_curves(
+    rp: np.ndarray, ldc: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    The wavelengths whose light curves must be computed, and for every
+    wavelength the curve it takes.
 
-        Returns
-        -------
-        np.ndarray
-            The computed light curve for the given wavelength.
-        """
-        return transit_light_curve(i, rp, ldc, timeline, params, transittype)
+    The light curve of a wavelength depends only on its planet radius and its
+    limb darkening coefficients; the other transit parameters and the timeline
+    are the same for all of them. Wavelengths with the same values, bit for bit,
+    have the same curve, so it is computed once. A flat spectrum needs one
+    curve for the whole channel; a radius that changes at every wavelength
+    gives one curve per wavelength, as before.
+
+    Parameters
+    ----------
+    rp : :class:`~numpy.ndarray`
+        planet radius for each wavelength, in units of the stellar radius
+    ldc : :class:`~numpy.ndarray`
+        limb darkening coefficients: one set for all wavelengths (1D), or one
+        column for each wavelength (2D, shape (coefficients, wavelengths))
+
+    Returns
+    -------
+    first : :class:`~numpy.ndarray`
+        index of the first wavelength of each distinct curve, increasing
+    inverse : :class:`~numpy.ndarray`
+        for each wavelength, the position in ``first`` of its curve
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> first, inverse = distinct_light_curves(
+    ...     np.array([0.1, 0.2, 0.1]), np.array([0.3])
+    ... )
+    >>> first.tolist(), inverse.tolist()
+    ([0, 1], [0, 1, 0])
+    """
+    rp = np.asarray(rp, dtype=np.float64)
+    columns = [rp[:, np.newaxis]]
+    if np.ndim(ldc) == 2:
+        columns.append(np.asarray(ldc, dtype=np.float64).T)
+    keys = np.ascontiguousarray(np.hstack(columns))
+    # compare the bytes of each row, so that equal means identical inputs
+    rows = keys.view(np.dtype((np.void, keys.dtype.itemsize * keys.shape[1])))[:, 0]
+    _, first, inverse = np.unique(rows, return_index=True, return_inverse=True)
+    # keep the curves in wavelength order of their first appearance
+    order = np.argsort(first)
+    rank = np.empty_like(order)
+    rank[order] = np.arange(order.size)
+    return first[order], rank[inverse.ravel()]
 
 
 def transit_light_curve(i, rp, ldc, timeline, params, transittype):

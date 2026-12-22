@@ -4,7 +4,6 @@ Tests for stellar energy distribution (SED) tasks.
 Covers Phoenix stellar models and Planck blackbody models.
 """
 
-import logging
 import os
 import unittest
 
@@ -14,11 +13,7 @@ import numpy as np
 import pytest
 from astropy import constants as cc
 
-from exosim.log import set_log_level
 from exosim.tasks.sed import CreatePlanckStar, LoadPhoenix
-
-# Set logging level
-set_log_level(logging.DEBUG)
 
 
 def exolib_bb_model(wl, T):

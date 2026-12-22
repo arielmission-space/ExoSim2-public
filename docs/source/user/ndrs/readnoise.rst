@@ -7,7 +7,7 @@ Read noise
 Every time the electronics read a pixel, they introduce an error, the `read
 noise`. It is the noise of the amplifier that converts the counts into an analogue
 voltage change for the ADC. By default it is modelled by
-:class:`~exosim.tasks.detector.addReadNoise.AddNormalReadNoise`, which simulates
+:class:`~exosim.tasks.detector.add_read_noise.AddNormalReadNoise`, which simulates
 the read noise as a normal distribution, with parameters set in the configuration
 file:
 
@@ -30,7 +30,7 @@ sub-exposure:
 Alternatively, the user can use a per-pixel map of measured read noise. A default
 task is provided for a NumPy array input (see the `NumPy documentation
 <https://numpy.org/devdocs/reference/generated/numpy.lib.format.html>`_):
-:class:`~exosim.tasks.detector.addReadNoiseMapNumpy.AddReadNoiseMapNumpy`.
+:class:`~exosim.tasks.detector.add_read_noise_map_numpy.AddReadNoiseMapNumpy`.
 
 .. code-block:: xml
 

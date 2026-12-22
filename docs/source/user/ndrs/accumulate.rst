@@ -27,6 +27,6 @@ and for every other sub-exposure of the same ramp:
 
     Sub_i = Sub_i + Sub_{i-1}
 
-:class:`~exosim.tasks.detector.accumulateSubExposures.AccumulateSubExposures`
+:class:`~exosim.tasks.detector.accumulate_sub_exposures.AccumulateSubExposures`
 takes care of this, and it overwrites the input cached dataset with the
 accumulated one.

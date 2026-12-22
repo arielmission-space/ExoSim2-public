@@ -81,8 +81,8 @@ class AddKTC(Task):
                 offset,
                 new_offsets,
             )
-            subexposures.output.flush()
             random_seeds.append(RunConfig.random_seed)
+        subexposures.output.flush()
 
         if output and issubclass(output.__class__, Output):
             out_grp = output.create_group("kTC noise")
@@ -131,7 +131,7 @@ class AddKTC(Task):
         return RunConfig.random_generator.normal(0, bias_std, (n_new, *shape))
 
     @staticmethod
-    @jit(nopython=True)
+    @jit(nopython=True, cache=True)
     def add_offset(
         dset: np.ndarray,
         state_machine: np.ndarray,

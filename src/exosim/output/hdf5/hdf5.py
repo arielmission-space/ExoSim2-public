@@ -31,7 +31,7 @@
 # OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 import contextlib
-import datetime
+import datetime as dt
 import os
 
 import astropy.units as u
@@ -262,7 +262,7 @@ class HDF5Output(output.Output):
 
         attrs = {
             "file_name": fname,
-            "file_time": datetime.datetime.now().isoformat(),
+            "file_time": dt.datetime.now().isoformat(),
             "creator": self.__class__.__name__,
             "HDF5_Version": h5py.version.hdf5_version,
             "h5py_version": h5py.version.version,
@@ -289,7 +289,7 @@ class HDF5Output(output.Output):
                 gd_ = fd.create_group("info")
             gd = HDF5OutputGroup(gd_, fd)
             gd.store_dictionary(attrs, "exosim")
-            gd.store_dictionary(RunConfig.__dict__(), "RunConfig")
+            gd.store_dictionary(RunConfig.to_dict(), "RunConfig")
 
         fd.flush()
 
@@ -358,14 +358,11 @@ class HDF5Output(output.Output):
             self.debug(f"closed {self.filename}")
 
     def getsize(self) -> u.Quantity:
-        """It returns the output file size"""
-        size = os.path.getsize(self.filename) * u.b
-        if size.to(u.Tb).value > 1.0:
-            size = size.to(u.Tb)
-        elif size.to(u.Gb).value > 1.0:
-            size = size.to(u.Gb)
-        elif size.to(u.Mb).value > 1.0:
-            size = size.to(u.Mb)
+        """It returns the output file size, in bytes or in MB, GB or TB if larger"""
+        size = os.path.getsize(self.filename) * u.byte
+        for unit in (u.TB, u.GB, u.MB):
+            if size > 1 * unit:
+                return size.to(unit)
         return size
 
     def delete_data(self, key):

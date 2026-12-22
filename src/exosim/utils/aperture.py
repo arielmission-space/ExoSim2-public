@@ -1,10 +1,62 @@
-import logging
-
 import numpy as np
 from photutils.aperture import EllipticalAperture
 from scipy.optimize import brentq, minimize_scalar
 
-logger = logging.getLogger(__name__)
+
+def psf_centre(shape):
+    """
+    Position of the PSF centre in a focal plane, in pixels.
+
+    The focal plane puts the PSF centre on the pixel ``n // 2`` of each axis
+    (see :mod:`exosim.utils.focal_plane_locations`). With the :mod:`photutils`
+    convention, where pixel :math:`i` covers :math:`i - 0.5` to :math:`i + 0.5`,
+    that is the position ``n // 2``. For an even ``n`` it is also ``n / 2``, but
+    for an odd ``n`` it is half a pixel before it.
+
+    Parameters
+    ----------
+    shape: (int, int)
+        shape of the array, (spatial, spectral)
+
+    Returns
+    -------
+    (int, int)
+        x (spectral, axis 1) and y (spatial, axis 0) position of the centre, the
+        order of :mod:`photutils`
+
+    Examples
+    --------
+    >>> psf_centre((33, 64))
+    (32, 16)
+    """
+    return shape[1] // 2, shape[0] // 2
+
+
+def whole_axis(n):
+    """
+    Centre and size of an aperture side that covers all the pixels of an axis.
+
+    With the :mod:`photutils` convention an axis of ``n`` pixels goes from
+    :math:`-0.5` to :math:`n - 0.5`, so its centre is :math:`(n - 1) / 2`.
+
+    Parameters
+    ----------
+    n: int
+        number of pixels along the axis
+
+    Returns
+    -------
+    float
+        centre, in pixels
+    int
+        size, in pixels: ``n``
+
+    Examples
+    --------
+    >>> whole_axis(64)
+    (31.5, 64)
+    """
+    return (n - 1) / 2, n
 
 
 def _rectangle_energy(ima, center, w, h):
@@ -177,7 +229,8 @@ def find_rectangular_aperture(
         desired Encircled Energy
     center: (float, float)
         spectral and spatial coordinates of the aperture center in pixels.
-        If None the center of the array is used. Default is `None`
+        If None, the pixel where the focal plane puts the PSF,
+        :func:`psf_centre`. Default is `None`
     start_h: int
         not used any more: the search does not depend on a starting point
     start_w: int
@@ -226,7 +279,8 @@ def find_rectangular_aperture(
 
     """
 
-    center = center if center else (ima.shape[1] / 2, ima.shape[0] / 2)
+    if center is None:
+        center = psf_centre(ima.shape)
 
     (w, h), ene = _smallest_aperture(_rectangle_energy, ima, desired_ene, center)
     return (h, w), h * w, ene
@@ -245,7 +299,8 @@ def find_elliptical_aperture(ima, desired_ene, center=None):
         desired Encircled Energy
     center: (float, float)
         spectral and spatial coordinates of the aperture center in pixels.
-        If None the center of the array is used. Default is `None`
+        If None, the pixel where the focal plane puts the PSF,
+        :func:`psf_centre`. Default is `None`
 
     Returns
     -------
@@ -270,7 +325,7 @@ def find_elliptical_aperture(ima, desired_ene, center=None):
     >>> import matplotlib.pyplot as plt
     >>> import astropy.units as u
     >>> import photutils
-    >>> from exosim.utils.psf import find_elliptical_aperture
+    >>> from exosim.utils.aperture import find_elliptical_aperture
     >>> from exosim.utils.psf import create_psf
     >>>
     >>> img = create_psf(1 * u.um, (60, 40), 6 * u.um)
@@ -291,7 +346,8 @@ def find_elliptical_aperture(ima, desired_ene, center=None):
 
 
     """
-    center = center if center else (ima.shape[1] / 2, ima.shape[0] / 2)
+    if center is None:
+        center = psf_centre(ima.shape)
 
     (a, b), ene = _smallest_aperture(_ellipse_energy, ima, desired_ene, center)
     return (a, b), np.pi * a * b, ene
@@ -307,13 +363,15 @@ def find_bin_aperture(ima, desired_ene, spatial_with, center=None):
     ----------
     ima: :class:`~numpy.ndarray`
         two-dimensional array.
-    spatial_with: float
-        fixed size of the bin along the spectral direction, in pixels
     desired_ene: float
         desired Encircled Energy
+    spatial_with: float
+        fixed size of the bin along the spectral direction, in pixels (the
+        name is historical: it is the spectral width)
     center: (float, float)
         spectral and spatial coordinates of the aperture center in pixels.
-        If None the center of the array is used. Default is `None`
+        If None, the pixel where the focal plane puts the PSF,
+        :func:`psf_centre`. Default is `None`
 
     Returns
     -------
@@ -341,7 +399,8 @@ def find_bin_aperture(ima, desired_ene, spatial_with, center=None):
     >>> round(float(h), 6), round(float(ene), 6)
     (4.0, 0.5)
     """
-    center = center if center else (ima.shape[1] / 2, ima.shape[0] / 2)
+    if center is None:
+        center = psf_centre(ima.shape)
 
     _check_inputs(ima, desired_ene)
     # tall enough to hold the whole column for any centre in the array

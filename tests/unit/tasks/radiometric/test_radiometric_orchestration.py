@@ -110,6 +110,23 @@ class TestCreateTable:
         table = create_table(cfg)
         assert sorted(table["ch_name"]) == ["a", "b"]
 
+    def test_each_channel_uses_its_own_binning_task(self, tmp_path):
+        """``spectral_binning_task`` belongs to the channel, as documented."""
+        custom = tmp_path / "binning.py"
+        custom.write_text(
+            "from exosim.tasks.radiometric import EstimateSpectralBinning\n"
+            "class TwoBins(EstimateSpectralBinning):\n"
+            "    def model(self, wl_grid, parameters):\n"
+            "        from astropy.table import vstack\n"
+            "        table = super().model(wl_grid, parameters)\n"
+            "        return vstack([table, table])\n"
+        )
+        b = _photometer("b", 3.0, 4.0)
+        b["spectral_binning_task"] = str(custom)
+        both = OrderedDict({"a": _photometer("a", 1.0, 2.0), "b": b})
+        assert list(create_table({"channel": both})["ch_name"]) == ["a", "b", "b"]
+        assert list(create_table({"channel": b})["ch_name"]) == ["b", "b"]
+
 
 class TestComputeMultiaccum:
     def test_defaults_to_unity_gain_without_config(self):

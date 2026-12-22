@@ -5,7 +5,7 @@ Dead pixels map
 ===============
 
 A dead pixel map is applied by default with
-:class:`~exosim.tasks.detector.applyDeadPixelMap.ApplyDeadPixelsMap`:
+:class:`~exosim.tasks.detector.apply_dead_pixel_map.ApplyDeadPixelsMap`:
 
 .. code-block:: xml
 
@@ -24,7 +24,7 @@ Alternatively, the dead pixel map can be a NumPy array (see the `NumPy
 documentation
 <https://numpy.org/devdocs/reference/generated/numpy.lib.format.html>`_), parsed
 with
-:class:`~exosim.tasks.detector.applyDeadPixelMapNumpy.ApplyDeadPixelMapNumpy`:
+:class:`~exosim.tasks.detector.apply_dead_pixel_map_numpy.ApplyDeadPixelMapNumpy`:
 
 .. code-block:: xml
 

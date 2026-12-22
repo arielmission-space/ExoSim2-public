@@ -4,7 +4,7 @@
 Quantum efficiency variation map
 ================================
 
-The :class:`~exosim.tools.quantumEfficiencyMap.QuantumEfficiencyMap` tool creates
+The :class:`~exosim.tools.quantum_efficiency_map.QuantumEfficiencyMap` tool creates
 quantum-efficiency (QE) variation maps for use in `ExoSim` (see :ref:`qe_map`).
 
 The tool assumes that the pixel QE is normally distributed around the median

@@ -102,10 +102,9 @@ usual, the default task can be replaced with a custom one. Note that an
 task must return a 2D array, with wavelength along the first axis and time along
 the second.
 
-.. warning::
-      To run :class:`~exosim.tasks.astrosignal.estimate_planetary_signal.EstimatePlanetarySignal` you need to have
-      the  `batman package <http://lkreidberg.github.io/batman/docs/html/installation.html>`__ installed.
-      Because the ``batman`` package is not a core dependency of ExoSim, it is not installed by default.
+.. note::
+      The ``batman`` package is installed together with ExoSim, so there is
+      nothing to add to run this task.
 
 In this example the planetary radius is a constant 0.12 stellar radii, set by
 the ``rp`` keyword. For a single wavelength, the transit light curve looks like
@@ -135,7 +134,7 @@ the resulting spectrum is:
    :width: 600
    :align: center
 
-The file used here is in the ``example/data`` folder of the ExoSim package.
+The file used here is in the ``examples/data`` folder of the ExoSim repository.
 
 A wavelength-dependent limb darkening works in the same way, with a csv file whose
 first column is the wavelength and whose other columns are the limb darkening
@@ -151,7 +150,7 @@ Instrument line shape
 ---------------------
 
 To apply the signal we need the instrument line shapes. The
-:class:`~exosim.tasks.subexposures.loadILS.LoadILS` task loads them from the
+:class:`~exosim.tasks.subexposures.load_ils.LoadILS` task loads them from the
 focal-plane file and returns a data cube of 1D PSFs, one per wavelength. This is
 a 3D array with time along the first axis, wavelength along the second, and the
 shape response in the spectral direction along the third. Each line shape is
@@ -161,10 +160,10 @@ Be careful, because the line shapes produced by this task are not yet the
 instrument line shapes as they are defined in the literature. For that, they must
 be convolved with the intra-pixel response. This convolution is not part of the
 task, because it changes how the ILS are sampled. It is done in the
-:class:`~exosim.tasks.astrosignal.applyAstronomicalSignal.ApplyAstronomicalSignal`
+:class:`~exosim.tasks.astrosignal.apply_astronomical_signal.ApplyAstronomicalSignal`
 task, where the ILS are used to convolve the astronomical signal.
 
-:class:`~exosim.tasks.subexposures.loadILS.LoadILS` is a default task, and it can
+:class:`~exosim.tasks.subexposures.load_ils.LoadILS` is a default task, and it can
 be replaced with a custom one.
 
 .. code-block:: xml
@@ -180,7 +179,7 @@ Signal application
 ------------------
 
 Once the astronomical signal is parsed, the
-:class:`~exosim.tasks.astrosignal.applyAstronomicalSignal.ApplyAstronomicalSignal`
+:class:`~exosim.tasks.astrosignal.apply_astronomical_signal.ApplyAstronomicalSignal`
 task applies it to the sub-exposures. The task convolves the signal with the
 instrument line shape and the intra-pixel response, weights it by the source flux
 on the channel (if provided), and multiplies it into the sub-exposures.

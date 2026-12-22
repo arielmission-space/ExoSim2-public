@@ -97,10 +97,16 @@ class ApplyIntraPixelResponseFunction(Task):
             )
         )
 
-        self.debug("looking for negative values")
-        focal_plane.data = np.where(
-            focal_plane.data >= 0.0, focal_plane.data, 1e-30
-        )  # remove negative values
+        # the FFT methods leave tiny negative values (rounding, about 1e-17 of
+        # the peak) where there is no light: they are set to a negligible
+        # positive value
+        negative = focal_plane.data < 0.0
+        if negative.any():
+            self.debug(
+                f"{negative.sum()} negative values set to 1e-30 "
+                f"(most negative: {focal_plane.data.min():.3g})"
+            )
+            focal_plane.data = np.where(negative, 1e-30, focal_plane.data)
 
         self.set_output(focal_plane)
 
@@ -118,11 +124,11 @@ class ApplyIntraPixelResponseFunction(Task):
             kwargs = {"in2": irf, "mode": "same"}
             func = convolve
         elif method == "ndimage.convolve":
-            # TODO: test this
-            # TODO document this
             from scipy.ndimage import convolve
 
-            kwargs = {"weights": irf, "mode": "wrap"}
+            # zeros beyond the edges, as the other methods: light near one
+            # edge must not reappear on the opposite one
+            kwargs = {"weights": irf, "mode": "constant", "cval": 0.0}
             func = convolve
         elif method == "fast_convolution":
             from exosim.utils.convolution import fast_convolution
@@ -138,9 +144,6 @@ class ApplyIntraPixelResponseFunction(Task):
         self.debug(f"convolution method: {method}. Selected function is {func}")
         self.debug(f"keywords: {kwargs}")
         return func, kwargs
-
-    # def _apply_to_time_slice(self, focal_plane, t, convolution_func, kwargs):
-    #     focal_plane.data[t] = convolution_func(focal_plane.data[t], **kwargs)
 
     def _apply_to_time_slice(self, focal_plane, t, convolution_func, kwargs):
         """

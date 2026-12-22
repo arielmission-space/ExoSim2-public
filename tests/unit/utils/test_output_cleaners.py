@@ -16,10 +16,9 @@ from exosim.utils.output_cleaners import prune_output
 
 
 @pytest.fixture
-def temp_hdf5_file(test_data_dir):
+def temp_hdf5_file(tmp_path):
     """Fixture providing temporary HDF5 file with cleanup."""
-    os.makedirs(test_data_dir, exist_ok=True)
-    fname = os.path.join(test_data_dir, "test_output_cleaners.h5")
+    fname = str(tmp_path / "test_output_cleaners.h5")
     yield fname
     if os.path.exists(fname):
         os.remove(fname)
@@ -43,12 +42,12 @@ def simple_output_structure(temp_hdf5_file):
         │   ├── frg_focal_plane/
         │   ├── bkg_focal_plane/
         │   ├── responsivity/
-        │   ├── extra_data_1/  (to be deleted)
-        │   └── extra_data_2/  (to be deleted)
+        │   ├── extra_data_1/  (kept)
+        │   └── extra_data_2/  (kept)
         └── channel2/
             ├── focal_plane/
             ├── efficiency/
-            └── extra_data_3/  (to be deleted)
+            └── extra_data_3/  (kept)
     """
     with h5py.File(temp_hdf5_file, "w") as f:
         # Create root-level groups
@@ -57,7 +56,7 @@ def simple_output_structure(temp_hdf5_file):
         f.create_group("sky")
         f.create_group("telescope")
 
-        # Create channels with essential and extra data
+        # Create channels with the usual products and extra data
         channels = f.create_group("channels")
 
         # Channel 1
@@ -95,12 +94,12 @@ def nested_output_structure(temp_hdf5_file):
     │   │       └── channel1/
     │   │           ├── focal_plane/
     │   │           ├── efficiency/
-    │   │           └── extra_nested_data/  (to be deleted)
+    │   │           └── extra_nested_data/  (kept)
     │   └── target2/
     │       └── channels/
     │           └── channel1/
     │               ├── focal_plane/
-    │               └── extra_nested_data_2/  (to be deleted)
+    │               └── extra_nested_data_2/  (kept)
     └── extra_root_group/  (to be deleted, but contains channels)
     """
     with h5py.File(temp_hdf5_file, "w") as f:
@@ -157,44 +156,30 @@ def no_channels_structure(temp_hdf5_file):
 class TestPruneOutputSimpleStructure:
     """Test pruning with channels at root level."""
 
-    def test_keeps_essential_channel_data(self, simple_output_structure):
-        """Test that essential channel data is preserved."""
+    def test_keeps_channel_data(self, simple_output_structure):
+        """The content of each channel is left as it is."""
         # Open and prune
         with HDF5Output(simple_output_structure, append=True) as output:
             prune_output(output)
 
-        # Verify essential data is kept
+        # Verify the channels are kept
         with h5py.File(simple_output_structure, "r") as f:
             assert "channels" in f
             assert "channel1" in f["channels"]
             assert "channel2" in f["channels"]
 
-            # Check channel1 has only essential data
             ch1_keys = set(f["channels"]["channel1"].keys())
-            expected_keys = {
+            assert ch1_keys == {
                 "focal_plane",
                 "efficiency",
                 "frg_focal_plane",
                 "bkg_focal_plane",
                 "responsivity",
+                "extra_data_1",
+                "extra_data_2",
             }
-            assert ch1_keys == expected_keys
-
-            # Check channel2 has only essential data
             ch2_keys = set(f["channels"]["channel2"].keys())
-            expected_keys_ch2 = {"focal_plane", "efficiency"}
-            assert ch2_keys == expected_keys_ch2
-
-    def test_deletes_extra_channel_data(self, simple_output_structure):
-        """Test that extra channel data is deleted."""
-        with HDF5Output(simple_output_structure, append=True) as output:
-            prune_output(output)
-
-        with h5py.File(simple_output_structure, "r") as f:
-            # Verify extra data is removed
-            assert "extra_data_1" not in f["channels"]["channel1"]
-            assert "extra_data_2" not in f["channels"]["channel1"]
-            assert "extra_data_3" not in f["channels"]["channel2"]
+            assert ch2_keys == {"focal_plane", "efficiency", "extra_data_3"}
 
     def test_deletes_non_essential_root_groups(self, simple_output_structure):
         """Test that non-essential root groups are deleted."""
@@ -238,9 +223,9 @@ class TestPruneOutputNestedStructure:
             assert "channels" in f["target_list"]["target1"]
             assert "channel1" in f["target_list"]["target1"]["channels"]
 
-            # Check that extra nested data is removed
+            # the content of the channels is left as it is
             ch1 = f["target_list"]["target1"]["channels"]["channel1"]
-            assert "extra_nested_data" not in ch1
+            assert "extra_nested_data" in ch1
             assert "focal_plane" in ch1
             assert "efficiency" in ch1
 
@@ -254,12 +239,12 @@ class TestPruneOutputNestedStructure:
             ch1 = f["target_list"]["target1"]["channels"]["channel1"]
             assert "focal_plane" in ch1
             assert "efficiency" in ch1
-            assert "extra_nested_data" not in ch1
+            assert "extra_nested_data" in ch1
 
             # Check target2 channels
             ch2 = f["target_list"]["target2"]["channels"]["channel1"]
             assert "focal_plane" in ch2
-            assert "extra_nested_data_2" not in ch2
+            assert "extra_nested_data_2" in ch2
 
     def test_keeps_parent_groups_with_nested_channels(self, nested_output_structure):
         """Test that parent groups containing nested channels are preserved."""
@@ -317,8 +302,7 @@ class TestPruneOutputEdgeCases:
 
         with h5py.File(simple_output_structure, "r") as f:
             assert "channels" in f
-            ch1_keys = set(f["channels"]["channel1"].keys())
-            assert "extra_data_1" not in ch1_keys
+            assert "sky" not in f
 
     def test_without_logger(self, simple_output_structure):
         """Test that function works without a logger (uses logging module)."""
@@ -340,15 +324,15 @@ class TestPruneOutputIntegration:
 
         # Count items before pruning
         with h5py.File(simple_output_structure, "r") as f:
-            items_before = len(list(f["channels"]["channel1"].keys()))
+            items_before = len(list(f.keys()))
 
         # Prune the output
         with HDF5Output(simple_output_structure, append=True) as output:
             prune_output(output)
 
-        # Count items after pruning
+        # Count items after pruning (sky and telescope go)
         with h5py.File(simple_output_structure, "r") as f:
-            items_after = len(list(f["channels"]["channel1"].keys()))
+            items_after = len(list(f.keys()))
 
         # Get new size
         pruned_size = os.path.getsize(simple_output_structure)
@@ -403,7 +387,7 @@ class TestPruneOutputIntegration:
                     ch.create_dataset("frg_focal_plane", data=np.ones((5, 5)))
                     ch.create_dataset("bkg_focal_plane", data=np.ones((5, 5)))
                     ch.create_dataset("responsivity", data=np.ones(5))
-                    # Extra data to be deleted
+                    # extra data, kept: the content of a channel is not pruned
                     ch.create_dataset("intermediate_1", data=np.ones(5))
                     ch.create_dataset("intermediate_2", data=np.ones(5))
                     ch.create_dataset("intermediate_3", data=np.ones(5))
@@ -420,20 +404,16 @@ class TestPruneOutputIntegration:
                     ch = f["observations"][f"target_{i}"]["channels"][f"channel_{j}"]
                     ch_keys = set(ch.keys())
 
-                    # Should have only essential data
-                    expected = {
+                    assert ch_keys == {
                         "focal_plane",
                         "efficiency",
                         "frg_focal_plane",
                         "bkg_focal_plane",
                         "responsivity",
+                        "intermediate_1",
+                        "intermediate_2",
+                        "intermediate_3",
                     }
-                    assert ch_keys == expected
-
-                    # Extra data should be removed
-                    assert "intermediate_1" not in ch_keys
-                    assert "intermediate_2" not in ch_keys
-                    assert "intermediate_3" not in ch_keys
 
 
 class TestPruneOutputParameters:
@@ -452,7 +432,8 @@ class TestPruneOutputParameters:
             prune_output(output, compact_file=False)
         # the file is still valid and pruned
         with h5py.File(simple_output_structure, "r") as f:
-            assert "extra_data_1" not in f["channels"]["channel1"]
+            assert "sky" not in f
+            assert "channels" in f
 
 
 class TestCompactHdf5File:

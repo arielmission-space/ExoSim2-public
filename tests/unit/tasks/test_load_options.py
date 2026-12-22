@@ -5,19 +5,16 @@ This module contains tests for loading and parsing ExoSim configuration files,
 including payload XML files and configuration path handling.
 """
 
-import logging
 import os
 
+import astropy.units as u
 import pytest
 
-from exosim.log import set_log_level
 from exosim.tasks.load.load_options import LoadOptions
-
-set_log_level(logging.DEBUG)
 
 
 @pytest.fixture
-def create_payload_file(example_dir, test_data_dir):
+def create_payload_file(example_dir, tmp_path):
     """
     Fixture to create a temporary payload file for testing.
 
@@ -25,8 +22,8 @@ def create_payload_file(example_dir, test_data_dir):
     ----------
     example_dir : str
         Directory containing example configuration files
-    test_data_dir : str
-        Directory for temporary test data files
+    tmp_path : pathlib.Path
+        folder of this test, for the payload file
 
     Yields
     ------
@@ -34,7 +31,7 @@ def create_payload_file(example_dir, test_data_dir):
         Function that creates a payload file with specified source path
     """
     payload_file_path = os.path.join(example_dir, "main_example.xml")
-    tmp_file_path = os.path.join(test_data_dir, "payload_test.xml")
+    tmp_file_path = os.path.join(tmp_path, "payload_test.xml")
 
     def _create_payload_file(source):
         """
@@ -119,15 +116,80 @@ class TestLoadOptionsFormats:
             "  value: hello\n"
         )
         out = LoadOptions()(filename=str(cfg))
-        assert out["wl_min"]["value"].to_value("micron") == 1.0
-        assert out["logbin"]["value"] == 6000
-        assert out["name"]["value"] == "hello"
+        # the same shape as the XML loader gives
+        assert out["wl_min"].to_value("micron") == 1.0
+        assert out["logbin"] == 6000
+        assert out["name"] == "hello"
 
     def test_yaml_dimensionless_unit(self, tmp_path):
         cfg = tmp_path / "d.yaml"
         cfg.write_text("x:\n  value: 3\n  unit: dimensionless\n")
         out = LoadOptions()(filename=str(cfg))
-        assert out["x"]["value"] == 3
+        assert out["x"] == 3
+
+    def test_yaml_unit_order_does_not_matter(self, tmp_path):
+        first = tmp_path / "a.yaml"
+        first.write_text("x:\n  value: 2.5\n  unit: micron\n")
+        second = tmp_path / "b.yaml"
+        second.write_text("x:\n  unit: micron\n  value: 2.5\n")
+        assert LoadOptions()(filename=str(first))["x"] == 2.5 * u.um
+        assert LoadOptions()(filename=str(second))["x"] == 2.5 * u.um
+
+    def test_yaml_gives_the_same_options_as_xml(self, tmp_path):
+        (tmp_path / "t.csv").write_text("a,b\n1,2\n3,4\n")
+        (tmp_path / "ch.xml").write_text("<root><type>photometer</type></root>")
+        (tmp_path / "cfg.xml").write_text(
+            f"""<root>
+    <ConfigPath>{tmp_path}<comment>main folder</comment></ConfigPath>
+    <wl_min unit="micron">0.5</wl_min>
+    <flag>True</flag>
+    <thing>
+        <datafile>__ConfigPath__/t.csv</datafile>
+        <path>__ConfigPath__/x</path>
+    </thing>
+    <channel> Photometer
+        <config>__ConfigPath__/ch.xml</config>
+    </channel>
+    <channel> Spectrometer
+        <config>__ConfigPath__/ch.xml</config>
+    </channel>
+</root>"""
+        )
+        (tmp_path / "cfg.yaml").write_text(
+            f"""ConfigPath:
+  value: {tmp_path}
+  comment: main folder
+wl_min:
+  value: 0.5
+  unit: micron
+flag: true
+thing:
+  datafile: __ConfigPath__/t.csv
+  path: __ConfigPath__/x
+channel:
+  - value: Photometer
+    config: __ConfigPath__/ch.xml
+  - value: Spectrometer
+    config: __ConfigPath__/ch.xml
+"""
+        )
+        xml = LoadOptions()(filename=str(tmp_path / "cfg.xml"))
+        yml = LoadOptions()(filename=str(tmp_path / "cfg.yaml"))
+
+        assert yml["ConfigPath"] == xml["ConfigPath"]
+        assert yml["wl_min"] == xml["wl_min"] == 0.5 * u.um
+        assert yml["flag"] is xml["flag"] is True
+        assert yml["thing"]["path"] == xml["thing"]["path"] == f"{tmp_path}/x"
+        assert list(yml["thing"]["data"]["b"]) == list(xml["thing"]["data"]["b"])
+        assert list(yml["channel"]) == list(xml["channel"])
+        assert list(yml["channel"]) == ["Photometer", "Spectrometer"]
+        assert yml["channel"]["Photometer"]["type"] == "photometer"
+
+    def test_yaml_top_level_must_be_a_mapping(self, tmp_path):
+        bad = tmp_path / "list.yaml"
+        bad.write_text("- a\n- b\n")
+        with pytest.raises(OSError, match="Error parsing"):
+            LoadOptions()(filename=str(bad))
 
     def test_wrong_extension_raises(self, tmp_path):
         bad = tmp_path / "cfg.txt"

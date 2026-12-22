@@ -26,6 +26,9 @@ class DummyTask(Task):
         """Return predefined noise values regardless of input."""
         return self.return_values
 
+    def execute(self):
+        pass
+
 
 class TestComputeNoiseColumn(TestCase):
     """Test compute_noise_column functionality."""
@@ -36,11 +39,14 @@ class TestComputeNoiseColumn(TestCase):
         self.table = QTable()
         self.table["signal"] = [1.0, 2.0, 3.0] * u.electron
         self.table["gain"] = [0.5, 0.5, 0.5] * u.dimensionless_unscaled
-        self.table["ch_name"] = ["single_channel"] * 3
+        self.table["ch_name"] = ["Photometer"] * 3
 
         # Prepare config with correct structure
+        # one channel, as LoadOptions gives it: the description itself, named
+        # by its value, which is also the name in the table
         self.config = {
             "channel": {
+                "value": "Photometer",
                 "radiometric": {
                     "test_noise": True,
                     "test_task": "DummyTask",  # Class name as string
@@ -75,7 +81,7 @@ class TestComputeNoiseColumn(TestCase):
         table = QTable()
         table["signal"] = [1.0, 2.0, 3.0] * u.electron
         table["wavelength"] = [500, 600, 700] * u.nm
-        table["ch_name"] = ["single_channel"] * 3
+        table["ch_name"] = ["Photometer"] * 3
 
         result = compute_noise_column(
             table=table,
@@ -98,6 +104,7 @@ class TestComputeNoiseColumn(TestCase):
         # Modify config to disable noise
         config = {
             "channel": {
+                "value": "Photometer",
                 "radiometric": {
                     "test_noise": False,  # Disabled
                     "test_task": "DummyTask",
@@ -124,6 +131,7 @@ class TestComputeNoiseColumn(TestCase):
         # Test with missing channel config but with radiometric structure
         bad_config = {
             "channel": {
+                "value": "Photometer",
                 "radiometric": {
                     "other_noise": True,  # Different noise key
                 },
@@ -154,7 +162,7 @@ class TestComputeNoiseColumn(TestCase):
             16.0,
         ] * u.electron  # Perfect squares for easy validation
         test_table["gain"] = [1.0, 1.0, 1.0] * u.dimensionless_unscaled
-        test_table["ch_name"] = ["single_channel"] * 3
+        test_table["ch_name"] = ["Photometer"] * 3
 
         result = compute_noise_column(
             table=test_table,
@@ -179,7 +187,7 @@ class TestComputeNoiseColumn(TestCase):
         # Create table without required columns
         bad_table = QTable()
         bad_table["wrong_signal"] = [1.0, 2.0, 3.0] * u.electron
-        bad_table["ch_name"] = ["single_channel"] * 3
+        bad_table["ch_name"] = ["Photometer"] * 3
 
         # Should handle missing columns gracefully or raise appropriate error
         try:
@@ -198,3 +206,50 @@ class TestComputeNoiseColumn(TestCase):
         except (KeyError, ValueError, AttributeError):
             # Expected behavior for missing columns
             pass
+
+
+def test_channel_without_the_noise_gets_zero_not_nan():
+    """A channel with no read noise contributes nothing, so its total stays finite."""
+    from collections import OrderedDict
+
+    from exosim.tasks.radiometric.utils.update_total_noise import update_total_noise
+
+    table = QTable()
+    table["ch_name"] = ["phot", "spec", "spec"]
+    table["wavelength"] = [1.0, 2.0, 3.0] * u.um
+    table["source_signal_in_aperture"] = [100.0, 100.0, 100.0] * u.ct / u.s
+
+    class RelativeNoise(Task):
+        def __init__(self):
+            pass
+
+        def __call__(self, **kwargs):
+            n = len(kwargs["aperture_table"])
+            return QTable(), np.full(n, 0.01) * u.hr**0.5
+
+        def execute(self):
+            pass
+
+    config = {
+        "channel": OrderedDict(
+            [
+                ("phot", {"value": "phot", "radiometric": {}}),
+                ("spec", {"value": "spec", "radiometric": {"read_noise": True}}),
+            ]
+        )
+    }
+    table["multiaccum_read_gain"] = [1.0, 1.0, 1.0]
+    table = compute_noise_column(
+        table=table,
+        payloadConfig=config,
+        noise_key="read_noise",
+        task_key="read_noise_task",
+        default_task=RelativeNoise,
+        signal_col="source_signal_in_aperture",
+        gain_col="multiaccum_read_gain",
+        output_col="read_noise",
+    )
+    np.testing.assert_array_equal(table["read_noise"].value, [0.0, 0.01, 0.01])
+
+    table, _ = update_total_noise(table)
+    assert np.all(np.isfinite(table["total_noise"]))

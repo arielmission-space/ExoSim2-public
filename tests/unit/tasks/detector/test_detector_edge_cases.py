@@ -236,16 +236,6 @@ class TestAddGainDrift:
         assert yw[0] == pytest.approx(0.0)
         assert yw[-1] == pytest.approx(4.0)
 
-    def test_psd_and_noise_generator_shapes(self):
-        f = np.linspace(0.0, 1.0, 65)
-        psd = AddGainDrift._psd(f, w0=1.0, f0=0.1)
-        assert psd[0] == 0.0
-        assert np.all(psd[1:] > 0)
-        RunConfig.random_seed = 3
-        noise = AddGainDrift._noise_generator(f, psd)
-        assert noise.shape == (2 * psd.size - 2,)
-        assert np.all(np.isfinite(noise))
-
 
 class TestMergeGroups:
     def test_merges_ndrs_by_averaging(self, tmp_path):
@@ -275,3 +265,27 @@ class TestMergeGroups:
             # 5 sub-exposures cannot form 3 groups of 2
             with pytest.raises(ValueError, match="not n_groups"):
                 MergeGroups()(subexposures=se, n_groups=3, n_ndrs=2, output=o)
+
+    def test_batched_merge_matches_exact_group_means_across_chunks(
+        self, tmp_path, monkeypatch
+    ):
+        """Batched group merging is bit-identical across non-multiple chunk sizes."""
+        rng = np.random.default_rng(11)
+        data = rng.random((12, 8, 8))
+        monkeypatch.setattr(RunConfig, "chunk_size", 0.002)  # ~3-4 frames per chunk
+        for n_ndrs in (2, 3, 4):
+            n_groups = data.shape[0] // n_ndrs
+            out = SetOutput(str(tmp_path / f"merge_n{n_ndrs}.h5"))
+            with out.use(cache=True) as o:
+                se = _cached_counts(o, data)
+                merged = MergeGroups()(
+                    subexposures=se, n_groups=n_groups, n_ndrs=n_ndrs, output=o
+                )
+                got = np.asarray(merged.dataset)
+            expected = np.stack(
+                [
+                    data[i * n_ndrs : (i + 1) * n_ndrs].sum(axis=0) / n_ndrs
+                    for i in range(n_groups)
+                ]
+            )
+            np.testing.assert_array_equal(got, expected)

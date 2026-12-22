@@ -25,10 +25,10 @@ ideal count, :math:`Q = \phi\,t`, with :math:`\phi` the number of electrons
 generated per unit time and :math:`t` the elapsed time.
 
 The non-linearity is applied by the
-:class:`~exosim.tasks.detector.applyPixelsNonLinearity.ApplyPixelsNonLinearity`
+:class:`~exosim.tasks.detector.apply_pixels_non_linearity.ApplyPixelsNonLinearity`
 task, which needs a map with the polynomial coefficients of each pixel. The map is
 loaded by
-:class:`~exosim.tasks.detector.loadPixelsNonLinearityMap.LoadPixelsNonLinearityMap`,
+:class:`~exosim.tasks.detector.load_pixels_non_linearity_map.LoadPixelsNonLinearityMap`,
 and the file is named in the configuration. As usual, the default task can be
 replaced with a custom one. In this example the `pnl_map.h5` file is produced with
 one of the methods in :ref:`pixel_non_linearity`.
@@ -48,7 +48,7 @@ Alternatively, the coefficient map can be a NumPy array (see the `NumPy
 documentation
 <https://numpy.org/devdocs/reference/generated/numpy.lib.format.html>`_), loaded
 with
-:class:`~exosim.tasks.detector.loadPixelsNonLinearityMapNumpy.LoadPixelsNonLinearityMapNumpy`:
+:class:`~exosim.tasks.detector.load_pixels_non_linearity_map_numpy.LoadPixelsNonLinearityMapNumpy`:
 
 .. code-block:: xml
 
@@ -67,7 +67,7 @@ Saturation
 
 After the non-linear correction, a pixel may reach its saturation point, or
 full-well capacity. The
-:class:`~exosim.tasks.detector.applySimpleSaturation.ApplySimpleSaturation` task
+:class:`~exosim.tasks.detector.apply_simple_saturation.ApplySimpleSaturation` task
 takes care of this, clipping every pixel above the full-well capacity to the
 maximum allowed count.
 

@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import numpy as np
 
 from exosim.output import Output
@@ -37,7 +35,7 @@ class AddShotNoise(Task):
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="adding shot noise"
         ):
-            data = deepcopy(subexposures.dataset[chunk])
+            data = subexposures.dataset[chunk]
             finite = np.isfinite(data)
             if not finite.all():
                 n_bad = int(data.size - np.count_nonzero(finite))
@@ -58,8 +56,8 @@ class AddShotNoise(Task):
                     warning_raised = True
 
             subexposures.dataset[chunk] = RunConfig.random_generator.poisson(data)
-            subexposures.output.flush()
             random_seeds.append(RunConfig.random_seed)
+        subexposures.output.flush()
 
         if output and issubclass(output.__class__, Output):
             out_grp = output.create_group("shot noise")

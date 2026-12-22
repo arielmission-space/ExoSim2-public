@@ -15,6 +15,7 @@ import h5py
 import numpy as np
 import pytest
 
+from exosim.models import signal
 from exosim.models.signal import (
     Adu,
     Counts,
@@ -578,3 +579,68 @@ class TestNormalisedUnitsCache:
         for unit in (u.m, u.s, u.kg, u.K):
             signal._normalize_units(unit)
         assert len(signal_module._NORMALISED_UNITS) <= 2
+
+
+class TestSignalClassRegistry:
+    """One table from unit to class, used by arithmetic, copies and the loader."""
+
+    @pytest.mark.parametrize(
+        ("unit", "klass"),
+        [
+            (u.W / u.m**2 / u.um, signal.Sed),
+            (u.W / u.m**2 / u.um / u.sr, signal.Radiance),
+            (u.ct / u.s, signal.CountsPerSecond),
+            (u.ct, signal.Counts),
+            (u.adu, signal.Adu),
+            (u.Unit(""), signal.Dimensionless),
+            (u.m, signal.Signal),
+        ],
+    )
+    def test_signal_class(self, unit, klass):
+        assert signal.signal_class(unit) is klass
+
+    def test_product_with_a_unit_changes_class(self):
+        cps = signal.CountsPerSecond(
+            spectral=[1, 2, 3] * u.um, data=np.ones((1, 1, 3)) * u.ct / u.s
+        )
+        out = cps._create_new_instance(unit=u.ct)
+        assert type(out) is signal.Counts
+
+    @pytest.mark.parametrize("klass", [signal.Sed, signal.Counts, signal.Dimensionless])
+    def test_wrong_unit_raises_both_error_types(self, klass):
+        with pytest.raises(u.UnitConversionError):
+            klass(spectral=[1, 2, 3] * u.um, data=np.ones((1, 1, 3)) * u.kg)
+        with pytest.raises(u.UnitsError):
+            klass(spectral=[1, 2, 3] * u.um, data=np.ones((1, 1, 3)) * u.kg)
+
+    def test_convertible_unit_is_converted(self):
+        dim = signal.Dimensionless(
+            spectral=[1, 2, 3] * u.um, data=np.ones((1, 1, 3)) * 50 * u.percent
+        )
+        np.testing.assert_array_equal(dim.data, 0.5)
+
+
+class TestMetadataCopies:
+    """A copy, or the result of arithmetic, has a metadata dictionary of its own."""
+
+    def _counts(self):
+        return signal.Counts(
+            spectral=[1, 2, 3] * u.um,
+            data=np.ones((1, 1, 3)) * u.ct,
+            metadata={"name": "star"},
+        )
+
+    @pytest.mark.parametrize(
+        "make",
+        [lambda s: s.copy(), lambda s: s * 2, lambda s: s + s, lambda s: 1 - s],
+    )
+    def test_new_key_stays_on_the_new_signal(self, make):
+        original = self._counts()
+        new = make(original)
+        assert new.metadata == {"name": "star"}
+        new.metadata["slit_width"] = 1
+        assert original.metadata == {"name": "star"}
+
+    def test_given_metadata_are_used(self):
+        new = self._counts().copy(metadata={"other": 1})
+        assert new.metadata == {"other": 1}

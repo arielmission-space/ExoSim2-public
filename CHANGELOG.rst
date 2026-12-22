@@ -12,6 +12,422 @@ Unreleased changes live as fragments in ``changelog.d/`` and are merged here by
 
 .. scriv-insert-here
 
+.. _changelog-2.5.0:
+
+[2.5.0_] - Detector edges, seeds and speed
+==========================================
+
+Most of these changes come from an audit of the code of 2.4.3. Many of the bugs
+gave no error, only a wrong number, so read the two lists below before upgrading.
+
+**Results that change.** Consider repeating the simulations that depend on:
+
+- the first and last pixel of a channel, which lost about 4.5% of the target's
+  flux in the sub-exposures inside the window of the transit model;
+- apertures that sum a whole row or column, or centred on the PSF of a detector
+  with an odd number of pixels;
+- analytic Airy PSFs (tens of ppm), time-dependent PSFs, PAOS PSFs interpolated
+  in time, or the ``ndimage.convolve`` pixel response;
+- more than one channel with an analytic PSF, when they differ only in the
+  oversampling or in a missing ``nzero``: one could take the table of the other;
+- read or dark-current noise given only for some channels: the total noise of the
+  others was NaN;
+- the zodiacal light, in about one direction out of ten (3.4% at most);
+- cosmic rays with the ``cross`` shape;
+- a ``random_seed`` in the configuration file, which was not read before;
+- ``spectral_binning_task`` with more than one channel, or a ``poly_degree``
+  other than 2;
+- spectra from ``DownloadSed``, which missed their last wavelength;
+- multidimensional inputs with NaN.
+
+**What may need a change in your code or commands:**
+
+- ``--output`` is required by ``exosim focalplane``, ``radiometric``,
+  ``subexposures`` and ``ndrs``;
+- a custom task needs an ``execute`` method;
+- ``RunConfig.__dict__()`` is now ``RunConfig.to_dict()``;
+- values with a unit read from a YAML file are ``Quantity`` objects.
+
+Added
+-----
+
+- ``--seed`` option for the ``exosim`` commands, and
+  ``RunConfig.apply_config_seed``, which the recipes call with the
+  ``random_seed`` of the main configuration file.
+- ``exosim.utils.channels.channels_by_name``, which gives the channels of a
+  payload as a mapping by name, also when the payload has one channel.
+- ``exosim.log.level_from_environment``, the level named by
+  ``EXOSIM_LOG_LEVEL``.
+
+- ``nox -s test_fast`` runs the tests not marked ``slow``. The two tests that run
+  the whole pipeline and every plotter on its output are enabled again, marked
+  ``slow``, and now check that each expected figure is written.
+
+- ``CreateFocalPlane.prepare_environment`` (and so ``RadiometricModel``) takes
+  ``store=False`` to compute the sky sources, foregrounds and telescope path
+  without writing the ``sky`` and ``telescope`` groups, for callers that would
+  delete them anyway, such as ArielRad3 when it prunes the output of each
+  target.
+
+- ``Channel.parse_path`` has a ``store`` option (default ``True``). With
+  ``store=False`` the optical path is computed and returned as before but its
+  ``path`` group, one group per optical element, is not written; the channel
+  efficiency is still written, since later steps read it back. ArielRad uses it
+  for target lists whose channels are pruned anyway: about 1500 datasets and
+  40 MB per target that nothing read.
+
+- The optical elements loaded by ``LoadOpticalElement`` and
+  ``LoadOpticalElementHDF5`` are kept in memory and reused when an element has
+  the same inputs: parameters, table, grids and data files. A run over many
+  targets no longer loads the same elements for each of them: with ArielRad, 128
+  targets with 8 workers take 79 s instead of 86 s, with the same results.
+  ``<cache>False</cache>`` in an element disables it; loaders written by the
+  user are not cached unless they set ``cacheable = True``.
+- ``exosim.utils.process_cache``: the cache shared by the PRF tables and the
+  optical elements, and the digest of the inputs of a computation.
+
+Changed
+-------
+
+- A YAML configuration is now turned into the element tree of the XML file it
+  stands for and read by the XML code. The options it gives have the same
+  shape as those of the XML file: a value with a unit is a ``Quantity``, not a
+  ``{value, unit}`` mapping.
+- ``ComputeObservationEfficiency`` accepts one efficiency per bin of the
+  channel, as well as one for the whole channel.
+
+- The jitter kernels of ``InstantaneousReadOut`` loop over the jitter positions
+  first and over the pixels after, which makes them 2.5 to 4 times faster. The
+  sub-exposures do not change.
+- The numba functions of the tasks are compiled once and kept on disk, as those
+  of the pixel response already were.
+- ``check_units`` remembers the units it has already seen.
+- ``CreateNDRs`` copies its output with the HDF5 library. The chunks and the
+  attributes of the datasets are now kept in the copy.
+
+- Clean-up without changes in the results: commented-out code, unused helpers
+  (``CreateSubExposures.load_source`` and two private methods of
+  ``AddGainDrift``) and needless copies of the data read from file are gone.
+
+- ``Task`` is now a real abstract class. A task without an ``execute`` method
+  raises ``TypeError`` when it is created; before, calling it did nothing and
+  returned ``None``. Custom tasks written by users need an ``execute`` method,
+  as the documentation already said.
+- ``Task.__init__`` no longer resets the parameters, so a subclass can call
+  ``super().__init__()`` before or after ``add_task_param``.
+
+- The recipes start with one function, ``exosim.utils.prepare_recipes.start_recipe``,
+  instead of repeating the same steps. ``RadiometricModel.compute_source_signals``
+  and ``compute_foreground_signals`` keep their names and arguments and share one
+  private method. The recipes and ``ExoSimTool`` read the channel descriptions
+  with ``channels_by_name``. The results do not change.
+
+- ``prune_output`` documents that compacting closes the file.
+
+- ``AddReadNoiseMapNumpy``, ``AddDarkCurrentMapNumpy`` and
+  ``ApplyDeadPixelMapNumpy`` no longer copy the loop of their base class: they
+  redefine ``read_noise_sigma``, ``dark_current`` and ``alive_pixels_map``, which
+  a custom task can redefine too. The random draws and the results do not change.
+
+- ``ApplyIntraPixelResponseFunction`` logs how many negative values (FFT
+  rounding) it sets to 1e-30.
+
+- A copy of a ``Signal``, or the result of arithmetic on it, now has a metadata
+  dictionary of its own. Before, a key set on the new signal also appeared on the
+  original, but only when the original already had metadata.
+- ``Sed``, ``Radiance``, ``CountsPerSecond``, ``Counts``, ``Adu`` and
+  ``Dimensionless`` share one constructor, and the unit of each class is in one
+  table, ``exosim.models.signal.signal_class``, used by arithmetic, copies and
+  ``load_signal``. Data in a unit that cannot be converted raise
+  ``astropy.units.UnitConversionError`` for every class: it is a ``UnitsError``,
+  so code that catches either still works.
+
+- The figures drawn for each product (focal plane, radiometric table,
+  sub-exposures, NDRs) are chosen in one module, ``exosim.plots.products``. The
+  command line, ``exosim-plot``, ``SimulateObservation`` and the MCP server call
+  it, and keep their file names. The figures do not change.
+
+- ``RunConfig.__dict__()`` is now ``RunConfig.to_dict()``. Redefining
+  ``__dict__`` as a method broke ``vars(RunConfig)``.
+
+- ``--output`` is required by ``exosim focalplane``, ``radiometric``,
+  ``subexposures`` and ``ndrs``. Without it ``radiometric`` stopped with a
+  ``TypeError`` after loading the configuration, and the other three ran and
+  saved nothing.
+
+- ``SubExposuresPlotter`` and ``NDRsPlotter`` share their code in
+  ``exosim.plots.frames_plotter``. The figures do not change; each one is now
+  closed once saved, so plotting many frames no longer keeps them all in memory.
+
+- ``EstimatePlanetarySignal`` computes each distinct light curve once: the
+  wavelengths with the same planet radius and limb darkening coefficients share
+  it. With a flat spectrum, as in the example, one ``batman`` call per channel
+  replaces one per wavelength (128 and 640), and the example sub-exposures take
+  20 s instead of 68 s with 4 threads. The results are identical; a radius that
+  changes at every wavelength gives the same number of calls as before.
+
+- ``EstimateApertures`` raises ``ApertureConfigurationError`` for a wrong
+  aperture description. It is a ``ValueError`` and, as before, an ``OSError``,
+  so existing ``except OSError`` still works. An unknown ``auto_mode`` or a
+  description with no mode is now reported as such; before, the task failed
+  later with an ``UnboundLocalError``.
+
+- The tests run in parallel, on up to 8 processes, with ``nox`` and with
+  ``run_tests.py --parallel``. ``pytest`` alone no longer measures the coverage
+  (``nox -s coverage`` does) and no longer shares one temporary folder between
+  runs.
+- The workflow tests fail when a recipe fails. They used to be skipped.
+- ``exosim --help`` and the light MCP modules start faster: the recipes are
+  imported when they are needed.
+- Sub-exposures: the jitter kernel reads the focal plane rearranged by position
+  inside the pixel, and is about 2.5 times faster with the same results. The
+  integration time is applied in the same pass.
+- NDRs: the working cube goes in a temporary file, chunks without cosmic rays
+  are skipped (the random sequence does not change) and groups are merged
+  several at a time.
+- Analytic PSF computed on one quadrant, pixel non-linearity with Horner's
+  method, real FFTs in ``fast_convolution``, and binning of several curves in
+  one call. Results may change by rounding, about 1e-15.
+
+- The deposit of a spectrum on one row (``_deposit_same_row``) takes half the
+  time and gives the same plane bit for bit: the PRF value is computed for a
+  whole block of rows first and added in a loop of its own, which the compiler
+  vectorises better. An ArielRad target takes 3.7 s instead of 5.0 s, and a run
+  of 128 targets with 8 workers 85 s instead of 105 s.
+
+Removed
+-------
+
+- ``prune_output`` no longer has the step that was meant to keep only some
+  products of each channel (``focal_plane``, ``efficiency``, ...). It looked for
+  datasets, while ExoSim writes those products as groups, so it never removed
+  anything from ExoSim outputs. The docstring now says what pruning does: it
+  removes whole groups (``folders_to_remove`` at any depth, then the groups at
+  the level of ``out`` that are not kept) and leaves the content of the
+  channels as it is.
+
+Fixed
+-----
+
+- The ``random_seed`` of the main configuration file was never read, so runs
+  from the command line were not reproducible. Each recipe now uses it, unless
+  a seed was set explicitly in Python or with ``--seed``. Runs whose
+  configuration has a ``random_seed`` now give the same random draws every
+  time, and different ones from before.
+- ``integration_time_task`` and ``observation_efficiency_task`` chosen in the
+  configuration crashed, and ``ComputeObservationEfficiencyFromDeadTime``, once
+  chosen, was refused by its base class.
+- The radiometric model crashed with a payload of one channel. Its aperture
+  tables now go in the ``apertures`` folder, as with more channels.
+- ``RadiometricModel.compute_sub_foregrounds_signals`` ignored its ``out``
+  argument when the payload had more than one channel.
+- In a payload where only some channels have read or dark-current noise, the
+  total noise of the others was NaN (the photometer of the radiometric
+  example). The missing terms now count as zero, so those totals are now
+  numbers.
+- An error while loading a quantum-efficiency map, such as a channel missing
+  from the map file, was taken for a missing map and the map was skipped. It
+  now stops the run.
+- The radiometric model failed on permissions when the output file was given
+  without a folder.
+- A custom task file could give a class it only imports in place of the one
+  it defines.
+- Cached signals failed when one frame was larger than the chunk size.
+- ``EXOSIM_LOG_LEVEL`` was overridden when ``exosim`` was imported.
+- YAML configurations did not replace ``__ConfigPath__``, did not read
+  ``ConfigPath`` or ``datafile``, and gave a value with a unit in a shape that
+  depended on the order of its keys.
+
+- ``spectral_binning_task`` was ignored when the payload had more than one
+  channel. Each channel now uses its own, as documented.
+- ``DownloadSed`` dropped the last wavelength of every spectrum, and could
+  leave duplicates in a spectrum that was not sorted.
+- The crop of the PAOS images made by ``LoadPsfPaosTimeInterp`` could move the
+  PSF by one sub-pixel, because the width of the aperture was cut to an integer,
+  and could keep a little less energy than the 99% asked for. The window is now
+  centred on the PSF and contains the whole aperture.
+- ``poly_degree`` in ``wl_solution`` was used to centre the pixel array but not
+  for the wavelength solution, which was always of degree 2.
+- A custom noise computed by a task removed from the radiometric table the
+  columns of the contributions listed before it. The total noise was right.
+- The size of the output files in the log took the bytes for bits (``Mbit``); it
+  is now in bytes, MB, GB or TB.
+- When a custom task is not found, the error now names the modules that could
+  not be imported, which used to be skipped silently.
+
+- The links of the documentation to the tasks pointed to modules with their old
+  names.
+
+- The zodiacal coefficient of a target is read from the map point nearest to it
+  on the sky. Before, the search measured the distance in RA and Dec as if they
+  were flat, and it could pick a point on the wrong side of RA 0/360 deg or one
+  that is further away near the poles. With the default map this happens in
+  about one direction out of ten. The coefficient changes by 0.2% in the median
+  of those cases and by 3.4% at most.
+- Zodiacal coordinates written in the XML file, ``<coordinates> (ra, dec)
+  </coordinates>``, stopped the run with an error. They are now read in
+  degrees.
+- The documentation of the zodiacal model gave 3.52e-8 for the coefficient of
+  the 270 K black body; the code uses 3.58e-8, the value of Mugnai et al.
+  (2020), eq. 2.
+
+- The apertures that sum a whole row or column (``spectral_mode`` ``row``,
+  ``spatial_mode`` ``column`` and ``auto_mode`` ``full``) were centred on
+  ``n / 2``, so they left out half of the first row or column of pixels: on a
+  uniform background of 64 x 64 pixels, 1.6% of the signal. They are now
+  centred on ``(n - 1) / 2`` and cover every pixel.
+- The apertures centred on the PSF (``auto_mode`` ``elliptical``,
+  ``rectangular`` and ``bin``) used ``n / 2``, half a pixel away from the PSF
+  when a detector has an odd number of pixels. They now use the pixel
+  ``n // 2``, where the focal plane puts the PSF. Detectors with an even number
+  of pixels do not change.
+
+- The PRF table cache gave the same key to configurations that build
+  different tables: with an explicit ``size_x``/``size_y`` window the
+  oversampling was left out, and a missing ``nzero`` (window as wide as the
+  detector) was taken as ``nzero=4`` (window set by the dark rings). The second
+  such channel built in a process took the first one's table. Only the
+  analytic PSF was affected.
+- ``size_x`` without ``size_y`` (or the reverse) failed with ``KeyError``; it
+  is now refused with a ``ValueError`` that names the missing key.
+- ``create_psf`` with a scalar wavelength returned the image transposed.
+- ``RadiometricModel`` on a target list stopped at the second target with
+  ``slim_output=True`` (pruning compacted, and so closed, the file inside the
+  loop), and at the first with ``plot=True`` (``HDF5OutputGroup`` is not
+  subscriptable). Its figures are now closed once saved.
+- ``compact_hdf5_file`` (``_compact_hdf5_file`` before, still available)
+  copies each dataset with the HDF5 library: datasets with no data no longer
+  stop it, and arrays are not loaded whole into memory.
+- Radiometric noise plot: a column with a unit that is not a noise unit was
+  drawn with the values of the previous column; it is now left out.
+- Channel bands in the focal-plane plots, and ``RadiometricPlotter``
+  efficiency and apertures, now find the channels of a target-list file. Made
+  from a table, the plotter says that these plots need the output file. Bands
+  were drawn twice (darker than meant).
+
+- The ``ndimage.convolve`` method of ``ApplyIntraPixelResponseFunction``
+  wrapped around the edges: light near one edge of the focal plane reappeared
+  on the opposite one. It now pads with zeros, as the other methods. This
+  changes the results of the runs that use this (non default) method.
+- ``create_psf`` with a shape other than ``airy`` or ``gauss`` failed with a
+  ``NameError``; it raises ``ValueError``.
+- ``irf_extent_pixels`` warns when the diffusion tails are cut at
+  ``max_extent``, instead of cutting them silently.
+- Radiometric noise plot: with ``contribs=False`` a table without the source
+  or foreground photon noise no longer fails; a noise term that is zero
+  everywhere is left out (it cannot be drawn on the log scale).
+- The aperture figure of ``RadiometricPlotter`` includes the background stars,
+  as the focal-plane figure does.
+- Docstrings: the aperture functions are in ``exosim.utils.aperture``; the
+  order and meaning of ``find_bin_aperture`` arguments; ``nzero`` is an
+  integer; ``max_array_size`` gives an odd window one sample larger when even;
+  the PRF table axes; the defaults of ``channel_edges`` and ``ch_lengend``.
+
+- ``log_runtime_complete`` of the structured logger reported the time since the
+  last ``log_runtime``, not since the logger was created. The recipes were not
+  affected: they use the timer of ``TimedClass``.
+
+- ``exosim.utils.psf``, ``exosim.utils.focal_plane_locations``,
+  ``LoadPsfPaos`` and ``DownloadSed`` logged through the standard ``logging``
+  module, so their information messages were lost and their warnings reached
+  neither the ExoSim log file nor its format. They now use the ExoSim logger.
+
+- ``SimulateObservation`` wrote its intermediate files as ``./test_common.h5``
+  and ``./test_se.h5`` in the current folder, overwriting and then deleting any
+  file with those names, and left them behind when a recipe failed. They now go
+  to a temporary folder beside the output file, removed at the end in any case.
+
+- ``ApplyAstronomicalSignal`` did not apply the last time step of the signal
+  model, and a chunk of sub-exposures ending exactly where the model starts
+  shifted the model by its own length, which with small chunks stopped the run
+  with a shape error. Each sub-exposure covered by the model now receives its
+  own column, whatever the chunk size. On the example this changes one
+  sub-exposure per channel, the last one inside the model window. A model
+  whose length does not match its timeline now raises a ``ValueError``.
+
+- Arithmetic on a cached ``Signal`` (``cached=True``) wrote a dataset with a
+  random name in the output file, holding the data of the operand, while the
+  result itself stayed in memory in ``data``. The result is now an ordinary
+  in-memory ``Signal``; to store it, use ``copy(cached=True, ...)``.
+- ``Signal.copy(cached=False)`` on a cached signal returned a cached copy; the
+  copy is now in memory, as asked.
+
+- ``ApplyAstronomicalSignal`` convolved the signal model with the intrapixel
+  response treating the samples beyond the detector as zeros, so in every
+  sub-exposure inside the model window the target lost about 4.5% of its flux
+  in the first and last pixel of each channel, also out of transit, and the
+  transit depth there was wrong. The convolution is now normalised by the
+  kernel weight on the detector (``convolve_intrapixel``). The other pixels are
+  unchanged bit for bit.
+
+- With an analytic PSF, ``psf/norm`` in the focal plane file was the PSF summed
+  over time and wavelength (an image). It now holds the energy of each PSF, one
+  value per time step and wavelength, as with a PSF from file. Nothing in ExoSim
+  reads it.
+- The example of ``RunConfig.apply_config_seed`` used an undefined variable.
+
+- Time-dependent PSF: when a chunk holds a single sub-exposure, the
+  astronomical signal uses the line shape of that time. It used the first one.
+- ``CachedData`` and ``SetOutput`` no longer change the temporary folder of the
+  whole Python process, which made parallel runs delete each other's files.
+- MCP jobs still running are stopped when the server exits, also when the
+  scientific libraries are imported late.
+- The git branch and commit are found in a git worktree too.
+
+- **The signals of channels with an analytic Airy PSF change by some tens of
+  ppm.** The energy of the PSF inside its window came from an interpolated table,
+  which was up to about 100 ppm too high for windows with half widths between 2
+  and 30 :math:`F\lambda`, and stopped at 300 :math:`F\lambda`, where 6e-4 of the
+  energy was missing. ``airy_rectangle_energy`` now computes an integral on the
+  angle, with an error of about 1e-6 at most up to half widths of 1e4
+  :math:`F\lambda`. In the example the total signal goes down by 33 ppm in the
+  photometer and 35 ppm in the spectrometer, and the radiometric table changes by
+  61 ppm at most. Gaussian PSFs and PSFs loaded from a file do not change.
+- The table took about 1.7 s to build in every process, and is no longer needed.
+
+- A cosmic ray with the ``cross`` shape on the first row or column of the
+  detector also saturated a pixel on the opposite edge. The pixels of a shape
+  that fall off the detector are now left out on every side, and are no longer
+  listed in the ``saturated_pix`` column of the events table. Only simulations
+  that give a probability to ``cross`` have different NDRs; the position, number
+  and shape of the events do not change.
+
+- Tests: the Python processes started by a test load the same copy of ExoSim as
+  the test. In a git worktree they could load the installed one, so a test could
+  fail on correct code or pass without checking the changes.
+
+- ``rebin`` with NaN in a multidimensional array: the wrong samples were removed,
+  so the NaN stayed and the other rows could change without a warning. Each row
+  is now resampled without its own NaN, and gives the same result as alone. A row
+  with fewer than two samples left is NaN. Inputs without NaN, and
+  one-dimensional ones, give the same results as before.
+- Tests: the MCP server tests put the logs back on stdout. They left them on
+  stderr, and a logging test failed when it ran after them in the same process.
+
+- **Documentation: the observing efficiency is set with**
+  ``observation_efficiency``. The photon noise page called the keyword
+  ``duty_cycle``, which the code does not read, so a configuration written from
+  that page gets an efficiency of 1 and only a generic warning. If yours has
+  ``duty_cycle``, rename it: the photon noise will change.
+- Documentation: the examples of the instantaneous readout, of the reading scheme
+  and of a custom responsivity use the current tasks and parameters. Wrong
+  imports, command options, links and paths are corrected, and ``batman`` is no
+  longer described as a package to install separately.
+- Tests: a new test compares the examples, the commands, the XML keywords and the
+  links of the documentation with the code.
+
+Security
+--------
+
+- The lock file moves six dependencies past their published vulnerabilities:
+  PyJWT 2.15.1, anyio 4.16.0, mcp 2.4.0, soupsieve 4.1.6, filelock 4.7.0 and
+  opentelemetry-api 1.46.2. They come with the ``mcp`` and ``docs`` extras; the
+  simulator itself does not use them.
+
+- The lock file moves transformers to 5.27.1, past a published vulnerability of
+  its ``serve`` command, which ExoSim does not use. It comes only with the
+  ``mcp-embeddings`` extra.
+
 .. _changelog-2.4.3:
 
 [2.4.3_] - Transit threads, kTC seed and speed
@@ -997,6 +1413,8 @@ Cleaned repository
 .. _2.4.2: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.2
 
 .. _2.4.3: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.3
+
+.. _2.5.0: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.5.0
 
 .. _keepachangelog: https://keepachangelog.com/en/1.0.0/
 .. _semver: https://semver.org/spec/v2.0.0.html

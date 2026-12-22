@@ -91,21 +91,7 @@ written to the log file if that option is enabled, which we do with
 
 You can set the level of the printed messages with
 :func:`exosim.log.set_log_level`, and turn messages on or off with
-:func:`exosim.log.enableLogging` or :func:`exosim.log.disable_logging`.
-
-To trace every call of a function, use the
-:func:`exosim.log.logger.traced` decorator_:
-
-.. code-block:: python
-
-    import exosim.log as log
-
-    @log.traced
-    def my_func(args):
-        ...
-
-This logs the function every time it is entered and exited, at the ``TRACE``
-level.
+:func:`exosim.log.enable_logging` or :func:`exosim.log.disable_logging`.
 
 Versioning conventions
 ----------------------
@@ -290,7 +276,6 @@ badge in the README stays green.
 .. _pull: https://docs.github.com/en/github/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request
 .. _semver: https://semver.org/spec/v2.0.0.html
 .. _pytest: https://docs.pytest.org/en/latest/
-.. _decorator: https://realpython.com/primer-on-python-decorators/
 .. _TauREx3: https://taurex3-public.readthedocs.io/en/latest/
 .. _actions: https://github.com/features/actions
 .. _branches: https://github.com/arielmission-space/ExoSim2-public/branches

@@ -93,9 +93,13 @@ and write the task:
 
 .. code-block:: python
 
-    import exosim.tasks.load as load
+    import astropy.constants as const
+    import astropy.units as u
 
-    class CustomResponsivity(load.LoadResponsivity):
+    import exosim.models.signal as signal
+    from exosim.tasks.instrument import LoadResponsivity
+
+    class CustomResponsivity(LoadResponsivity):
         """
         Custom responsivity class
         """

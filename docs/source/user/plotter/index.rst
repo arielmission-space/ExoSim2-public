@@ -7,17 +7,17 @@ Plotters
 `ExoSim 2` includes a few plotters for a quick look at the data it produces. The
 default plotter runs from the console as ``exosim-plot``, and it bundles four
 plotters, one for each product of the pipeline:
-:class:`~exosim.plots.focalPlanePlotter.FocalPlanePlotter`,
+:class:`~exosim.plots.focal_plane_plotter.FocalPlanePlotter`,
 :class:`~exosim.plots.radiometric_plotter.RadiometricPlotter`,
-:class:`~exosim.plots.subExposuresPlotter.SubExposuresPlotter` and
-:class:`~exosim.plots.ndrsPlotter.NDRsPlotter`.
+:class:`~exosim.plots.sub_exposures_plotter.SubExposuresPlotter` and
+:class:`~exosim.plots.ndrs_plotter.NDRsPlotter`.
 
 .. _focal plane plotter:
 
 Focal plane plotter
 ===================
 
-:class:`~exosim.plots.focalPlanePlotter.FocalPlanePlotter` plots the focal planes
+:class:`~exosim.plots.focal_plane_plotter.FocalPlanePlotter` plots the focal planes
 produced by `ExoSim`.
 
 It plots the focal plane of each channel at a chosen time. For each channel it
@@ -35,7 +35,7 @@ at the first time step we run:
     exosim-plot -i test_file.h5 -o plots/ -f -t 0 --plot-scale linear
 
 where ``-o`` is the output directory, ``-f`` selects the focal plane plotter
-(:class:`~exosim.plots.focalPlanePlotter.FocalPlanePlotter`), ``-t`` selects the
+(:class:`~exosim.plots.focal_plane_plotter.FocalPlanePlotter`), ``-t`` selects the
 time step, and ``--plot-scale`` sets the image scale. The default scale is
 ``linear``, and the other option is ``dB``, which plots the image as
 :math:`10 \cdot log_{10} \left( ima / max(ima) \right)`.
@@ -124,9 +124,9 @@ The radiometric plotter can also overlay the apertures on the focal planes:
 Sub-exposures plotter
 =====================
 
-:class:`~exosim.plots.subExposuresPlotter.SubExposuresPlotter` plots the
+:class:`~exosim.plots.sub_exposures_plotter.SubExposuresPlotter` plots the
 sub-exposures produced by
-:class:`~exosim.recipes.createSubExposures.CreateSubExposures`, as described in
+:class:`~exosim.recipes.create_sub_exposures.CreateSubExposures`, as described in
 :ref:`sub-exposures creation`.
 
 If ``test_se.h5`` contains the sub-exposures, we can plot them with:
@@ -165,15 +165,15 @@ CDS reading scheme:
 NDRs plotter
 ============
 
-:class:`~exosim.plots.ndrsPlotter.NDRsPlotter` plots the NDRs produced by
-:class:`~exosim.recipes.createNDRs.CreateNDRs`, as described in
+:class:`~exosim.plots.ndrs_plotter.NDRsPlotter` plots the NDRs produced by
+:class:`~exosim.recipes.create_ndrs.CreateNDRs`, as described in
 :ref:`ndrs creation`.
 
 If ``test_ndrs.h5`` contains the NDRs, we can plot them with:
 
 .. code-block:: console
 
-    exosim-plot -i test_ndrs.h5 -o plots/ -ndrs
+    exosim-plot -i test_ndrs.h5 -o plots/ --ndrs
 
 or
 

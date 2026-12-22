@@ -4,7 +4,7 @@
 Gain drift
 ==========
 
-The :class:`~exosim.tasks.detector.addGainDrift.AddGainDrift` task models and
+The :class:`~exosim.tasks.detector.add_gain_drift.AddGainDrift` task models and
 applies a gain drift to the detector. The drift is a polynomial trend in time and
 wavelength. The polynomial coefficients are drawn at random within given ranges,
 and the resulting amplitude is rescaled according to the input parameters.
@@ -13,7 +13,7 @@ Usage and parameters
 --------------------
 
 To apply a gain drift with
-:class:`~exosim.tasks.detector.addGainDrift.AddGainDrift`, we set the following
+:class:`~exosim.tasks.detector.add_gain_drift.AddGainDrift`, we set the following
 parameters in the configuration file (example values are shown below):
 
 - ``gain_coeff_order_t``: order of the polynomial for the time-dependent trend;
@@ -46,7 +46,7 @@ parameters in the configuration file (example values are shown below):
     </channel>
 
 
-:class:`~exosim.tasks.detector.addGainDrift.AddGainDrift` can also draw the
+:class:`~exosim.tasks.detector.add_gain_drift.AddGainDrift` can also draw the
 amplitude at random from a range, which is set with
 ``gain_drift_amplitude_range_min`` and ``gain_drift_amplitude_range_max``:
 
@@ -65,7 +65,7 @@ amplitude at random from a range, which is set with
 Customisation
 -------------
 
-:class:`~exosim.tasks.detector.addGainDrift.AddGainDrift` can be customised or
+:class:`~exosim.tasks.detector.add_gain_drift.AddGainDrift` can be customised or
 replaced by a user-defined implementation.
 
 .. note::

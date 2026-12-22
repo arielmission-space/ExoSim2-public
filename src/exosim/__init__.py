@@ -18,8 +18,9 @@ from exosim.__about__ import (
     is_development_version,
     is_release_version,
 )
-from exosim.log import set_log_level
+from exosim.log import level_from_environment, set_log_level
 
 logger = logging.getLogger(__pkg_name__)
 logger.info(f"code version {__version__}")
-set_log_level(logging.INFO)
+# the level asked for with EXOSIM_LOG_LEVEL, INFO when it is not set
+set_log_level(level_from_environment())

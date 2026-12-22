@@ -1,11 +1,10 @@
-from collections import OrderedDict
-
 import numpy as np
 from astropy.table import QTable
 
 from exosim.log import with_logger
 from exosim.tasks import radiometric
-from exosim.utils.klass_factory import find_task
+from exosim.utils.channels import channels_by_name
+from exosim.utils.klass_factory import find_and_run_task
 
 
 @with_logger
@@ -65,12 +64,7 @@ def compute_saturation(
 
     saturation_task = radiometric.SaturationChannel()
 
-    channels = payloadConfig["channel"]
-
-    if isinstance(channels, OrderedDict):
-        channel_items = channels.items()
-    else:
-        channel_items = [(None, channels)]
+    channel_items = channels_by_name(payloadConfig["channel"]).items()
 
     for ch_name, params in channel_items:
         logger.debug("Computing saturation for channel %r", ch_name)
@@ -97,21 +91,17 @@ def compute_saturation(
     for ch_name, params in channel_items:
         logger.debug("Computing integration time for channel %r", ch_name)
 
-        # Check if radiometric key exists and contains integration_time_task
-        radiometric_params = params.get("radiometric", {})
-        compute_integration_time = (
-            find_task(
-                radiometric_params.get("integration_time_task"),
-                radiometric.ComputeIntegrationTime(),
-            )
-            if "integration_time_task" in radiometric_params
-            else radiometric.ComputeIntegrationTime()
+        # the task can be replaced with integration_time_task in <radiometric>
+        compute_integration_time = find_and_run_task(
+            params.get("radiometric", {}),
+            "integration_time_task",
+            radiometric.ComputeIntegrationTime,
         )
 
         integration_t = compute_integration_time(
             saturation_table=table,
             description=params,
-            channel_name=ch_name if isinstance(channels, OrderedDict) else None,
+            channel_name=ch_name,
         )
         integration_time += list(integration_t)
     table["integration_time"] = integration_time
@@ -122,24 +112,20 @@ def compute_saturation(
     for ch_name, params in channel_items:
         logger.debug("Computing observation efficiency for channel %r", ch_name)
 
-        # Check if radiometric key exists and contains observation_efficiency_task
-        radiometric_params = params.get("radiometric", {})
-        compute_observation_efficiency = (
-            find_task(
-                radiometric_params.get("observation_efficiency_task"),
-                radiometric.ComputeObservationEfficiency(),
-            )
-            if "observation_efficiency_task" in radiometric_params
-            else radiometric.ComputeObservationEfficiency()
+        # the task can be replaced with observation_efficiency_task in <radiometric>
+        compute_observation_efficiency = find_and_run_task(
+            params.get("radiometric", {}),
+            "observation_efficiency_task",
+            radiometric.ComputeObservationEfficiency,
         )
 
         efficiency = compute_observation_efficiency(
             radiometric_table=table,
             description=params,
-            channel_name=ch_name if isinstance(channels, OrderedDict) else None,
+            channel_name=ch_name,
         )
 
-        n_bins = len(table[table["ch_name"] == ch_name]) if ch_name else len(table)
+        n_bins = int(np.sum(table["ch_name"] == ch_name))
         observation_efficiency += list(efficiency * np.ones(n_bins, dtype=float))
 
     table["observation_efficiency"] = observation_efficiency

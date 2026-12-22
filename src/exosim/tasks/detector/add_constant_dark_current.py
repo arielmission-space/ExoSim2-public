@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import astropy.units as u
 import numpy as np
 
@@ -7,7 +5,6 @@ from exosim.models.signal import Signal
 from exosim.tasks.task import Task
 from exosim.utils.checks import check_units
 from exosim.utils.iterators import iterate_over_chunks
-from exosim.utils.operations import operate_over_axis
 from exosim.utils.types import ArrayType
 
 
@@ -74,18 +71,52 @@ class AddConstantDarkCurrent(Task):
         outputs: :class:`~exosim.output.output.Output` (optional)
             output file
         """
-        dc = parameters["detector"]["dc_mean"].astype(np.float64)
-        dc = check_units(dc, "ct/s")
-
-        self.info(f"dark current: {dc}")
+        rate = np.asarray(
+            self.dark_current(parameters, subexposures).to(u.ct / u.s).value
+        )
 
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="adding dark current"
         ):
-            dc_map = dc.to(u.ct / u.s).value * integration_times[chunk[0]].to(u.s).value
-            data = deepcopy(subexposures.dataset[chunk])
+            # counts of each sub-exposure: one value, or one map, per time step
+            dc_map = np.multiply.outer(integration_times[chunk[0]].to(u.s).value, rate)
+            data = subexposures.dataset[chunk]
 
-            subexposures.dataset[chunk] = operate_over_axis(
-                data, dc_map, axis=0, operation="+"
+            subexposures.dataset[chunk] = data + dc_map.reshape(
+                dc_map.shape + (1,) * (data.ndim - dc_map.ndim)
             )
-            subexposures.output.flush()
+        subexposures.output.flush()
+
+    def dark_current(self, parameters, subexposures):
+        """
+        Dark current rate.
+
+        :meth:`model` multiplies it by the integration time of each
+        sub-exposure and adds it. A subclass changes where the rate comes from
+        by redefining this method.
+
+        Parameters
+        ----------
+        parameters: dict
+            channel parameters dictionary, with ``dc_mean`` under ``detector``
+        subexposures: :class:`~exosim.models.signal.Counts`
+            sub-exposures cached signal, for the shape of a map
+
+        Returns
+        -------
+        :class:`~astropy.units.Quantity`
+            the rate, in ct/s: one value for every pixel, or one per pixel
+
+        Examples
+        --------
+        >>> rate = AddConstantDarkCurrent().dark_current(
+        ...     {"detector": {"dc_mean": 2 * u.ct / u.s}}, None
+        ... )  # doctest: +ELLIPSIS
+        ...dark current: 2.0 ct / s...
+        >>> rate
+        <Quantity 2. ct / s>
+        """
+        dc = parameters["detector"]["dc_mean"].astype(np.float64)
+        dc = check_units(dc, "ct/s")
+        self.info(f"dark current: {dc}")
+        return dc

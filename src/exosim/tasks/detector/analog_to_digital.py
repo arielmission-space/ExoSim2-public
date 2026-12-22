@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import numpy as np
 
 from exosim.models.signal import Adu
@@ -133,12 +131,12 @@ class AnalogToDigital(Task):
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="converting to digital"
         ):
-            data = (deepcopy(subexposures.dataset[chunk]) - offset) * gain_factor
+            data = (subexposures.dataset[chunk] - offset) * gain_factor
             # clip to the representable range: below the offset -> 0, above the
             # ADC full scale -> saturated (otherwise the cast wraps around)
             data = np.clip(rounder(data), 0, dtype_range)
             ndrs.dataset[chunk] = data.astype(int_type)
-            ndrs.output.flush()
+        ndrs.output.flush()
 
         ndrs.metadata["ADC"] = {"gain": gain_factor, "offset": offset}
 

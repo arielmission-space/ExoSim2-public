@@ -1,3 +1,4 @@
+import importlib.util
 import logging
 import os
 
@@ -8,30 +9,25 @@ import os
 os.environ.setdefault("HDF5_USE_FILE_LOCKING", "FALSE")
 
 import pathlib
-import shutil
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
 
 import pytest
 
+# pytest puts src on the path of its own process only (``pythonpath`` in
+# pyproject.toml). A Python process started by a test would load the installed
+# ExoSim, which can be another version, so it gets the folder of the copy under
+# test. find_spec locates the package without importing it.
+_exosim_src = os.path.dirname(
+    os.path.dirname(importlib.util.find_spec("exosim").origin)
+)
+os.environ["PYTHONPATH"] = os.pathsep.join(
+    filter(None, [_exosim_src, os.environ.get("PYTHONPATH")])
+)
+
 # Disable numba debug logging that spams output
 logging.getLogger("numba").setLevel(logging.WARNING)
-
-
-@pytest.fixture
-def regression_data_dir(project_root):
-    """Path to regression test data directory."""
-    path = os.path.join(project_root, "tests", "regression_data")
-    os.makedirs(path, exist_ok=True)
-    # Copy example files
-    example_file = os.path.join(
-        project_root, "tests", "test_data", "main_example_single.xml"
-    )
-    dest_file = os.path.join(path, "main_example_single.xml")
-    if not os.path.exists(dest_file):
-        shutil.copy2(example_file, dest_file)
-    return path
 
 
 # test_suite/conftest.py

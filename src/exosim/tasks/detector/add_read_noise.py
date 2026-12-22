@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import numpy as np
 
 from exosim.output import Output
@@ -46,22 +44,54 @@ class AddNormalReadNoise(Task):
         parameters = self.get_task_param("parameters")
         output = self.get_task_param("output")
 
-        read_noise_sigma = parameters["detector"]["read_noise_sigma"].astype(np.float64)
-        read_noise_sigma = check_units(read_noise_sigma, "ct").value
+        read_noise_sigma = self.read_noise_sigma(parameters, subexposures)
 
         random_seeds = []
 
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="adding read noise"
         ):
-            data = deepcopy(subexposures.dataset[chunk])
+            data = subexposures.dataset[chunk]
             subexposures.dataset[chunk] = data + RunConfig.random_generator.normal(
                 0, read_noise_sigma, data.shape
             ).astype(np.float64)
-            subexposures.output.flush()
             random_seeds.append(RunConfig.random_seed)
+        subexposures.output.flush()
 
         if output and issubclass(output.__class__, Output):
             out_grp = output.create_group("read noise")
             out_grp.write_list("random_seed", random_seeds)
             out_grp.write_array("chunks_index", np.arange(len(random_seeds)))
+
+    def read_noise_sigma(self, parameters, subexposures):
+        """
+        Standard deviation of the read noise, in counts.
+
+        The noise is drawn chunk by chunk in :meth:`execute`, with one call to
+        :attr:`~exosim.utils.RunConfig.random_generator` per chunk: a subclass
+        changes where sigma comes from by redefining this method, and keeps the
+        same random draws.
+
+        Parameters
+        ----------
+        parameters: dict
+            channel parameters dictionary, with ``read_noise_sigma`` under
+            ``detector``
+        subexposures: :class:`~exosim.models.signal.Counts`
+            sub-exposures cached signal, for the shape of a map
+
+        Returns
+        -------
+        float or :class:`~numpy.ndarray`
+            the same sigma for every pixel, in counts, or one per pixel
+
+        Examples
+        --------
+        >>> import astropy.units as u
+        >>> AddNormalReadNoise().read_noise_sigma(
+        ...     {"detector": {"read_noise_sigma": 10 * u.ct}}, None
+        ... )
+        np.float64(10.0)
+        """
+        sigma = parameters["detector"]["read_noise_sigma"].astype(np.float64)
+        return check_units(sigma, "ct").value

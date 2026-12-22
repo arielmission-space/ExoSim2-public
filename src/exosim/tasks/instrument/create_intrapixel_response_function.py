@@ -2,7 +2,10 @@ import astropy.units as u
 import numpy as np
 
 import exosim.output as output
+from exosim.log.structlog_config import ExoSimLogger
 from exosim.tasks.task import Task
+
+logger = ExoSimLogger(__name__)
 
 
 def _barron_1d(x, delta, lx):
@@ -29,7 +32,8 @@ def irf_extent_pixels(delta, lx, tol=1e-6, max_extent=10):
     tol: float
         relative tolerance
     max_extent: int
-        upper bound for K
+        upper bound for K. If the tolerance is not met within it, ``max_extent``
+        is returned and a warning says that the tails are cut.
 
     Returns
     -------
@@ -41,6 +45,10 @@ def irf_extent_pixels(delta, lx, tol=1e-6, max_extent=10):
     for k in range(max_extent + 1):
         if _barron_1d((k + 1) * d, d, lxv) / peak < tol:
             return k
+    logger.warning(
+        f"the pixel response of diffusion length {lx} is still above {tol:g} of "
+        f"its peak {max_extent} pixels away: the kernel is cut there"
+    )
     return max_extent
 
 

@@ -18,7 +18,7 @@ to frame. This is the kTC noise, and we include it in the simulation with:
 and we disable it by setting `ktc_offset` to `False`.
 
 By default, the reset bias is added by
-:class:`~exosim.tasks.detector.addKTC.AddKTC`, which adds a random number of
+:class:`~exosim.tasks.detector.add_ktc.AddKTC`, which adds a random number of
 counts to each pixel of a ramp, drawn from a normal distribution with the given
 mean and standard deviation:
 

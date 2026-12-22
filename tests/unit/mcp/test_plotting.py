@@ -70,9 +70,7 @@ def test_generate_plots_dispatches_and_collects_figures(
             Path(name).parent.mkdir(parents=True, exist_ok=True)
             Path(name).write_bytes(b"\x89PNG\r\n\x1a\n")
 
-    monkeypatch.setattr(
-        "exosim.plots.focal_plane_plotter.FocalPlanePlotter", FakePlotter
-    )
+    monkeypatch.setattr("exosim.plots.products.FocalPlanePlotter", FakePlotter)
 
     result = generate_plots(str(out), "focalplane")
 
@@ -114,9 +112,7 @@ class _FakeFocalPlotter:
 @pytest.fixture
 def fake_focal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setenv("EXOSIM_MCP_REPO_ROOT", str(tmp_path))
-    monkeypatch.setattr(
-        "exosim.plots.focal_plane_plotter.FocalPlanePlotter", _FakeFocalPlotter
-    )
+    monkeypatch.setattr("exosim.plots.products.FocalPlanePlotter", _FakeFocalPlotter)
     _FakeFocalPlotter.active = _FakeFocalPlotter.peak = 0
     _FakeFocalPlotter.delay = 0.0
     _FakeFocalPlotter.fail = False

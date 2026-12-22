@@ -13,6 +13,9 @@ from exosim.tasks.task import Task
 class ExampleEmptyTask(Task):
     """Example empty task for testing basic Task functionality."""
 
+    def execute(self):
+        pass
+
 
 class ExampleInputTask(Task):
     """Example task with input parameters for testing parameter handling."""
@@ -26,6 +29,9 @@ class ExampleInputTask(Task):
         """
         self.add_task_param("foo", "foo")
         self.add_task_param("bar", "bar", None)
+
+    def execute(self):
+        pass
 
 
 class TestBaseTask:
@@ -57,8 +63,7 @@ class TestBaseTask:
         Test task execution with both required and optional parameters.
 
         This test verifies that tasks can be called with proper
-        parameters without raising errors, even when no execute
-        method is implemented.
+        parameters without raising errors.
         """
         example = ExampleInputTask()
         # This should not raise an error for parameter validation

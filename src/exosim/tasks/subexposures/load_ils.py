@@ -29,7 +29,7 @@ class LoadILS(Task):
     The ILS produced by this task are the PSF of the instrument.
     To be used as the instrument line shapes as defined in the literature they need to be convolved with the intra-pixel response.
     This convolution is not part of this Task as it affects the way the ILS are sampled.
-    The convolution with the intra-pixel response is done in the :class:`exosim.tasks.astrosignal.applyAstronomicalSignal.ApplyAstronomicalSignal` Task,
+    The convolution with the intra-pixel response is done in the :class:`exosim.tasks.astrosignal.apply_astronomical_signal.ApplyAstronomicalSignal` Task,
     where the ILS are used to convolve the astronomical signal.
     """
 

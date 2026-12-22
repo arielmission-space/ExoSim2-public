@@ -161,7 +161,7 @@ class ComputeCustomNoise(Task):
                 contrib_data, wl, custom_noise_table
             )
             total_variance += partial_total_variance
-        # Extract from task (not implemented)
+        # Extract from a custom task
         elif "task" in contrib_data:
             self.debug("processing custom noise source from task")
             compute_noise_task = find_task(
@@ -169,11 +169,14 @@ class ComputeCustomNoise(Task):
                 baseclass=ComputeCustomNoise,
             )
             computeNoise = compute_noise_task()
-            custom_noise_table, noise = computeNoise(
+            task_table, noise = computeNoise(
                 wavelength=wl,
                 description=contrib_data,
                 radiometric_table=radiometric_table,
             )
+            # add the columns of the task to those of the other contributions
+            for name in task_table.colnames:
+                custom_noise_table[name] = task_table[name]
             total_variance += noise**2
 
         # Extract constant value

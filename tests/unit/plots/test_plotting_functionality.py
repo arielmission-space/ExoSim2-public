@@ -26,7 +26,7 @@ class TestPlotterCLIInterface:
     """Test the main plotter command-line interface."""
 
     @patch("argparse.ArgumentParser.parse_args")
-    @patch("exosim.plots.FocalPlanePlotter")
+    @patch("exosim.plots.products.FocalPlanePlotter")
     def test_focal_plane_plotting_workflow(self, mock_plotter_class, mock_parse_args):
         """Test complete focal plane plotting workflow."""
         # Setup mock command line arguments
@@ -55,7 +55,7 @@ class TestPlotterCLIInterface:
         assert mock_plotter.save_fig.call_count == 2
 
     @patch("argparse.ArgumentParser.parse_args")
-    @patch("exosim.plots.RadiometricPlotter")
+    @patch("exosim.plots.products.RadiometricPlotter")
     def test_radiometric_plotting_workflow(self, mock_plotter_class, mock_parse_args):
         """Test complete radiometric plotting workflow."""
         mock_args = MagicMock()
@@ -72,13 +72,15 @@ class TestPlotterCLIInterface:
 
         main()
 
-        mock_plotter_class.assert_called_once_with(input="test_input.h5")
+        mock_plotter_class.assert_called_once_with(
+            input="test_input.h5", table_path="radiometric"
+        )
         mock_plotter.plot_table.assert_called_once()
         mock_plotter.plot_apertures.assert_called_once()
         assert mock_plotter.save_fig.call_count == 2
 
     @patch("argparse.ArgumentParser.parse_args")
-    @patch("exosim.plots.SubExposuresPlotter")
+    @patch("exosim.plots.products.SubExposuresPlotter")
     def test_subexposures_plotting_workflow(self, mock_plotter_class, mock_parse_args):
         """Test complete sub-exposures plotting workflow."""
         mock_args = MagicMock()
@@ -99,7 +101,7 @@ class TestPlotterCLIInterface:
         mock_plotter.plot.assert_called_once_with("/test/output")
 
     @patch("argparse.ArgumentParser.parse_args")
-    @patch("exosim.plots.NDRsPlotter")
+    @patch("exosim.plots.products.NDRsPlotter")
     def test_ndrs_plotting_workflow(self, mock_plotter_class, mock_parse_args):
         """Test complete NDRs plotting workflow."""
         mock_args = MagicMock()

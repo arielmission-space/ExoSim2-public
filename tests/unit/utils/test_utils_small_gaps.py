@@ -142,3 +142,69 @@ class TestTimedClass:
         timed = _Timed()
         # an unknown level makes getattr(self, level) fail -> warning branch
         timed.log_runtime_complete("done", level="does_not_exist")
+
+
+class TestStartRecipe:
+    class FakeRecipe:
+        def __init__(self):
+            self.calls = []
+
+        def graphics(self, art):
+            self.calls.append(("graphics", art))
+
+        def announce(self, message):
+            self.calls.append(("announce", message))
+
+    @pytest.fixture
+    def config_file(self, tmp_path):
+        src = tmp_path / "in" / "cfg.xml"
+        src.parent.mkdir()
+        src.write_text("<root/>")
+        return src
+
+    def _start(self, monkeypatch, config_file, **kwargs):
+        seeds = []
+        monkeypatch.setattr(RunConfig, "apply_config_seed", seeds.append)
+        recipe = self.FakeRecipe()
+        cfg = {"random_seed": 7, "payload": {"channel": {"value": "ch"}}}
+        # a configuration file left by a previous run must be forgotten
+        RunConfig.config_file_list = [str(config_file)]
+        main, payload = prepare_recipes.start_recipe(recipe, "ART", cfg, **kwargs)
+        return recipe, seeds, main, payload, cfg
+
+    def test_steps_in_order(self, monkeypatch, config_file):
+        recipe, seeds, main, payload, cfg = self._start(monkeypatch, config_file)
+        assert recipe.calls == [("graphics", "ART"), ("announce", "started")]
+        assert seeds == [7]
+        assert main is cfg
+        assert payload == {"channel": {"value": "ch"}}
+        assert RunConfig.config_file_list == []
+
+    def test_copies_the_configuration_next_to_the_output(
+        self, monkeypatch, config_file, tmp_path
+    ):
+        out = tmp_path / "out"
+        out.mkdir()
+        monkeypatch.setattr(
+            prepare_recipes, "load_options", lambda cfg: (cfg, cfg["payload"])
+        )
+        monkeypatch.setattr(
+            prepare_recipes,
+            "clean_config_files",
+            lambda: None,  # keep the list, to see the copy
+        )
+        self._start(monkeypatch, config_file, output_file=str(out / "o.h5"))
+        assert (out / "cfg.xml").exists()
+
+    def test_no_copy_when_asked_or_without_output(
+        self, monkeypatch, config_file, tmp_path
+    ):
+        out = tmp_path / "out"
+        out.mkdir()
+        monkeypatch.setattr(prepare_recipes, "clean_config_files", lambda: None)
+        self._start(
+            monkeypatch, config_file, output_file=str(out / "o.h5"), copy_inputs=False
+        )
+        self._start(monkeypatch, config_file)
+        assert not (out / "cfg.xml").exists()
+        RunConfig.config_file_list = []

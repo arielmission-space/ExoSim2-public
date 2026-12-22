@@ -158,6 +158,61 @@ class TestBinning:
         assert len(result) == len(x)
         assert not np.any(np.isnan(result))
 
+    @pytest.mark.parametrize("axis", [0, 1, -1])
+    @pytest.mark.parametrize(
+        "x", [np.array([2.0, 5.0, 8.0]), np.arange(1, 10, 0.5)], ids=["bin", "interp"]
+    )
+    def test_nans_in_one_row_do_not_touch_the_others(self, x, axis):
+        """Each row of a 2D array gives what it gives alone, NaNs included."""
+        xp = np.arange(12.0)
+        rows = np.random.default_rng(0).random((5, 12))
+        rows[1, 6] = np.nan
+        rows[3, [2, 3]] = np.nan
+        expected = np.array([rebin(x, xp, row) for row in rows])
+        assert np.isfinite(expected).all()
+
+        fp = rows.T if axis == 0 else rows
+        result = rebin(x, xp, fp, axis=axis)
+        np.testing.assert_allclose(
+            result.T if axis == 0 else result, expected, rtol=1e-14
+        )
+
+    def test_nans_in_a_cube(self):
+        """As the data of a signal: time, spatial and spectral axes."""
+        xp, x = np.arange(12.0), np.array([2.0, 5.0, 8.0])
+        cube = np.random.default_rng(1).random((2, 3, 12))
+        cube[1, 2, 5] = np.nan
+        result = rebin(x, xp, cube, axis=2)
+        assert result.shape == (2, 3, 3)
+        for i, j in np.ndindex(2, 3):
+            np.testing.assert_allclose(
+                result[i, j], rebin(x, xp, cube[i, j]), rtol=1e-14
+            )
+
+    def test_row_without_enough_samples_is_nan(self):
+        """A row with fewer than two samples cannot be resampled."""
+        fp = np.ones((3, 6))
+        fp[0] = np.nan
+        fp[1, 1:] = np.nan
+        result = rebin(np.array([1.0, 2.0, 2.0, np.nan]), np.arange(6.0), fp, axis=1)
+        assert result.shape == (3, 2)  # x without its NaN and its duplicate
+        assert np.isnan(result[:2]).all()
+        np.testing.assert_array_equal(result[2], 1.0)
+
+    def test_repeated_points_keep_the_last_one(self):
+        """Of each run of equal coordinates only the last sample counts."""
+        xp = np.array([0.0, 1.0, 1.0, 1.0, 2.0, 3.0, 3.0])
+        fp = np.array([0.0, 9.0, 9.0, 1.0, 2.0, 9.0, 3.0])
+        x = np.array([0.5, 1.0, 1.0, 2.5])
+        np.testing.assert_allclose(rebin(x, xp, fp), [0.5, 1.0, 2.5])
+
+    @pytest.mark.parametrize(
+        ("x", "xp"), [([1.0, 2.0], [1.0, 1.0, 1.0]), ([1.0, 1.0], [1.0, 2.0, 3.0])]
+    )
+    def test_a_single_coordinate_is_refused(self, x, xp):
+        with pytest.raises(ValueError, match="two different coordinates"):
+            rebin(x, xp, [1.0, 2.0, 3.0])
+
     def test_axis_parameter(self):
         """Test the axis parameter for multidimensional arrays."""
         xp = np.array([0, 1, 2, 3])
@@ -216,3 +271,34 @@ class TestBinningEmptyBins:
         assert out[-1] == -1.0
         out = rebin(x, xp, xp, fill_value="extrapolate")
         np.testing.assert_allclose(out, x)
+
+
+@pytest.mark.parametrize("statistic", ["mean", "sum"])
+@pytest.mark.parametrize("axis", [0, 1, 2])
+def test_vectorised_bin_with_statistics_matches_per_slice(statistic, axis):
+    """Vectorised _bin_with_statistics is bit-identical to apply_along_axis."""
+    from scipy.stats import binned_statistic
+
+    from exosim.utils.binning import _bin_with_statistics, bin_edges
+
+    rng = np.random.default_rng(7)
+    xp = np.linspace(0.5, 4.5, 60)
+    x = np.linspace(0.8, 4.2, 9)
+    shape = [3, 4, 5]
+    shape[axis] = xp.size
+    fp = rng.random(shape)
+    edges = bin_edges(x)
+
+    class _DummyLogger:
+        def debug(self, msg):
+            pass
+
+    got = _bin_with_statistics(
+        x, xp, fp, axis=axis, statistic=statistic, logger=_DummyLogger()
+    )
+    expected = np.apply_along_axis(
+        lambda a: binned_statistic(xp, a, bins=edges, statistic=statistic)[0],
+        axis=axis,
+        arr=fp,
+    )
+    np.testing.assert_array_equal(got, expected)

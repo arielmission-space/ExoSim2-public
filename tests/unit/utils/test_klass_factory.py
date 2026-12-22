@@ -75,11 +75,15 @@ class TestFindAndRunTask:
         try:
             from exosim.tasks.task import Task
 
-            parameters = {"task": "Task"}
+            class ConcreteTask(Task):
+                def execute(self):
+                    pass
 
-            # Should return an instance of the Task class
-            result_instance = find_and_run_task(parameters, "task", Task)
-            assert isinstance(result_instance, Task)
+            parameters = {"task": "ConcreteTask"}
+
+            # Should return an instance of the base class named in the parameters
+            result_instance = find_and_run_task(parameters, "task", ConcreteTask)
+            assert isinstance(result_instance, ConcreteTask)
 
         except ImportError:
             pytest.skip("ExoSim Task class not available")
@@ -89,11 +93,15 @@ class TestFindAndRunTask:
         try:
             from exosim.tasks.task import Task
 
+            class ConcreteTask(Task):
+                def execute(self):
+                    pass
+
             parameters = {}  # No task key
 
             # Should use the default base class
-            result_instance = find_and_run_task(parameters, "missing_key", Task)
-            assert isinstance(result_instance, Task)
+            result_instance = find_and_run_task(parameters, "missing_key", ConcreteTask)
+            assert isinstance(result_instance, ConcreteTask)
 
         except ImportError:
             pytest.skip("ExoSim Task class not available")
@@ -207,3 +215,58 @@ class TestUtilsCompatibility:
         from collections import OrderedDict as ExpectedOrderedDict
 
         assert OrderedDict is ExpectedOrderedDict
+
+
+class TestFindKlassInFile:
+    """A custom task file gives the class it defines, not one it imports."""
+
+    def _write(self, tmp_path, body):
+        path = tmp_path / "custom_task.py"
+        path.write_text(body)
+        return str(path)
+
+    def test_defined_class_wins_over_imported_subclass(self, tmp_path):
+        from exosim.tasks.load import LoadOpticalElement, LoadOpticalElementHDF5
+        from exosim.utils.klass_factory import find_klass_in_file
+
+        # the imported HDF5 loader sorts before the user's class
+        path = self._write(
+            tmp_path,
+            "from exosim.tasks.load import LoadOpticalElementHDF5\n\n"
+            "class ZMyLoader(LoadOpticalElementHDF5):\n    pass\n",
+        )
+        klass = find_klass_in_file(path, LoadOpticalElement)
+        assert klass.__name__ == "ZMyLoader"
+        assert klass is not LoadOpticalElementHDF5
+
+    def test_file_that_only_imports_a_subclass(self, tmp_path):
+        from exosim.tasks.load import LoadOpticalElement, LoadOpticalElementHDF5
+        from exosim.utils.klass_factory import find_klass_in_file
+
+        path = self._write(
+            tmp_path, "from exosim.tasks.load import LoadOpticalElementHDF5\n"
+        )
+        assert find_klass_in_file(path, LoadOpticalElement) is LoadOpticalElementHDF5
+
+    def test_file_without_subclass_raises(self, tmp_path):
+        from exosim.tasks.load import LoadOpticalElement
+        from exosim.utils.klass_factory import find_klass_in_file
+
+        path = self._write(tmp_path, "class Other:\n    pass\n")
+        with pytest.raises(ImportError, match="No class inheriting"):
+            find_klass_in_file(path, LoadOpticalElement)
+
+
+def test_a_module_that_cannot_be_imported_is_named(tmp_path, monkeypatch):
+    """A broken module must not look like a class that does not exist."""
+    from exosim.tasks.task import Task
+
+    package = tmp_path / "broken_tasks"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "mine.py").write_text("import a_package_that_is_missing\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    with pytest.raises(
+        TypeError, match=r"broken_tasks\.mine.*a_package_that_is_missing"
+    ):
+        find_task("MyTask", Task, module_path="broken_tasks")

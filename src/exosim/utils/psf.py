@@ -1,9 +1,11 @@
-import logging
-
 import numpy as np
-from scipy.special import erf, j1, jn_zeros
+from scipy.special import erf, j0, j1, jn_zeros
 
-logger = logging.getLogger(__name__)
+from exosim.log.structlog_config import ExoSimLogger
+
+# the ExoSim logger: the standard one reaches neither the log file nor, below
+# WARNING, the terminal
+logger = ExoSimLogger(__name__)
 
 
 def _scaling_matrix(n, s):
@@ -79,12 +81,13 @@ def create_psf(
 ):
     """
     Calculates an Airy Point Spread Function arranged as a data-cube.
-    The spatial axes are 0 and 1. The wavelength axis is 2.
+    The wavelength axis is 0, followed by the two spatial axes. With a scalar
+    wavelength the result is a single image, without the wavelength axis.
     Each PSF is normalised to the *total* energy of the analytic
     profile: the array sums to the fraction of the
     energy that falls inside the (finite) window, a number smaller than one.
-    That fraction is computed analytically (exact for the Gaussian, from a
-    precomputed table for the Airy pattern), so it does not depend on the
+    That fraction is computed analytically (exact for the Gaussian, an
+    integral on the angle for the Airy pattern), so it does not depend on the
     sampling, also when the PSF is undersampled.
 
     Parameters
@@ -95,7 +98,7 @@ def create_psf(
         Instrument f/number. It can be a tuple of two values, in which case the first value is the f/number for the x axis and the second value is the f/number for the y axis.
     delta: :class:`~astropy.units.Quantity`
         the increment to use [physical unit of length]
-    nzero: float
+    nzero: int
         number of dark rings of the Airy pattern that the window reaches: the
         half width of the PSF window is the radius of the ``nzero``-th dark
         ring, :math:`j_{1,n} F \\lambda / \\pi`, calculated at ``wl.max()``. The
@@ -103,7 +106,9 @@ def create_psf(
     shape: str (optional)
         Set to 'airy' for a Airy function,to 'gauss' for a Gaussian
     max_array_size: (int,int) (optional)
-        Maximum size of the PSF array. If None, the size is calculated from the f/number and the wavelength range.
+        Largest size of the PSF window. An even size gives a window one sample
+        larger (odd, so that the PSF has a centre sample). If None, the size is
+        calculated from the f/number and the wavelength range.
     array_size: (int or str,int or str) (optional)
         Size of the PSF array. If 'full' then the `max_array_size` are used. If None, the size is calculated from the f/number and the wavelength range.
     name: str (optional)
@@ -114,6 +119,11 @@ def create_psf(
     :class:`~numpy.ndarray`
         three-dimensional array. The sum of each PSF is the fraction of its
         energy inside the window.
+
+    Raises
+    ------
+    ValueError
+        if ``shape`` is neither ``'airy'`` nor ``'gauss'``.
 
     Examples
     ---------
@@ -192,6 +202,8 @@ def create_psf(
 
     """
 
+    if shape not in ("airy", "gauss"):
+        raise ValueError(f"PSF shape {shape!r} not supported: use 'airy' or 'gauss'")
     delta = delta.to(wl.unit)
     if isinstance(fnum, tuple):
         ratio = fnum[1] / fnum[0]
@@ -264,19 +276,31 @@ def create_psf(
     x = np.linspace(-Nx * delta.item(), Nx * delta.item(), 2 * Nx + 1) * delta.unit
     y = np.linspace(-Ny * delta.item(), Ny * delta.item(), 2 * Ny + 1) * delta.unit
 
-    yy, xx = np.meshgrid(y, x)
-    yy /= ratio
+    # Both Airy and Gaussian profiles are even in x and y, so evaluate only the
+    # non-negative quadrant and mirror it onto the full odd (2*Nx+1, 2*Ny+1) grid.
+    # For the Airy profile, j1(arg) / arg is evaluated once and squared.
+    xq = x[Nx:]
+    yq = y[Ny:] / ratio
+    yyq, xxq = np.meshgrid(yq, xq)
 
     if shape == "airy":
-        arg = 1.0e-20 * delta.unit + np.pi * np.multiply.outer(
-            np.sqrt(yy * yy + xx * xx), d
-        )
-        arg = arg.value
-        img = (j1(arg) / arg) * (j1(arg) / arg)
+        argq = (
+            1.0e-20 * delta.unit
+            + np.pi * np.multiply.outer(np.sqrt(yyq * yyq + xxq * xxq), d)
+        ).value
+        tmpq = j1(argq) / argq
+        valq = tmpq * tmpq
     elif shape == "gauss":
-        arg = np.multiply.outer(yy * yy + xx * xx, d)
-        arg = arg.value
-        img = np.exp(-arg)
+        argq = np.multiply.outer(yyq * yyq + xxq * xxq, d).value
+        valq = np.exp(-argq)
+
+    if valq.ndim == 2:
+        img = np.empty((2 * Nx + 1, 2 * Ny + 1), dtype=valq.dtype)
+    else:
+        img = np.empty((2 * Nx + 1, 2 * Ny + 1, valq.shape[2]), dtype=valq.dtype)
+    img[Nx:, Ny:] = valq
+    img[Nx:, :Ny] = valq[:, :0:-1]
+    img[:Nx, :] = img[:Nx:-1, :]
 
     # Fraction of the TOTAL energy of the analytic profile that falls inside
     # the window, computed without using the samples, so that it does not
@@ -301,114 +325,81 @@ def create_psf(
     img *= np.where(valid, f_in, 1.0)
 
     img[..., wl <= 0.0] *= 0.0
+    if img.ndim == 2:
+        # a scalar wavelength: already a single (axis 0, axis 1) image
+        return img
     return np.moveaxis(img, -1, 0)
 
 
-_AIRY_EE_TABLE = None
-_AIRY_EE_RANGE = (0.04, 300.0)
-
-
-def _build_airy_ee_table():
-    """Energy of the standard Airy pattern inside rectangles centred on it.
-
-    The pattern is ``I(x, y) = (2 J1(pi r) / (pi r))**2`` with ``r**2 = x**2 +
-    y**2`` in units of ``F * wl`` and total energy ``4 / pi``. The table holds
-    ``EE(u, v)``, the fraction of the total energy inside ``|x| < u, |y| < v``,
-    on a log-spaced grid of ``u`` and ``v``. It is computed once by a separable
-    2-point Gauss-Legendre quadrature in each cell of a Cartesian grid (cell
-    0.01 up to 2, 0.05 up to 30 and 0.1 beyond), using the four-fold symmetry. The grid
-    abscissae are snapped to cell edges, so the integration is exact in the
-    sense that the rectangles are exactly the integrated areas.
-    """
-    lo, hi = _AIRY_EE_RANGE
-    edges = np.concatenate(
-        [
-            np.arange(0.0, 2.0, 0.01),
-            np.arange(2.0, 30.0, 0.05),
-            np.arange(30.0, hi + 0.05, 0.1),
-        ]
-    )
-    edges = np.round(edges, 10)
-    # 2-point Gauss-Legendre nodes in each cell
-    g = 1.0 / np.sqrt(3.0)
-    mid = 0.5 * (edges[1:] + edges[:-1])
-    half = 0.5 * (edges[1:] - edges[:-1])
-    nodes = np.empty(2 * mid.size)
-    weights = np.empty(2 * mid.size)
-    nodes[0::2], nodes[1::2] = mid - g * half, mid + g * half
-    weights[0::2] = weights[1::2] = half
-    # table abscissae: log spaced, snapped to cell edges
-    target = np.geomspace(lo, hi, 700)
-    idx = np.unique(np.searchsorted(edges, target))
-    idx = idx[(idx > 0) & (idx < edges.size)]
-    u = edges[idx]
-    node_idx = 2 * idx - 1  # last node below each edge
-
-    ee = np.zeros((u.size, u.size))
-    run = np.zeros(u.size)
-    chunk = 400
-    ptr = 0
-    for start in range(0, nodes.size, chunk):
-        stop = min(start + chunk, nodes.size)
-        xx = nodes[start:stop, None]
-        arg = np.pi * np.sqrt(xx**2 + nodes[None, :] ** 2)
-        inten = (2.0 * j1(arg) / arg) ** 2
-        cy = np.cumsum(inten * weights[None, :], axis=1)[:, node_idx]
-        cx = np.cumsum(cy * weights[start:stop, None], axis=0) + run[None, :]
-        run = cx[-1]
-        while ptr < u.size and node_idx[ptr] < stop:
-            ee[ptr] = cx[node_idx[ptr] - start]
-            ptr += 1
-    # quadrant integral -> rectangle |x|<u, |y|<v, fraction of 4 / pi
-    ee *= 4.0 / (4.0 / np.pi)
-    # store EE / (u v), a smooth function equal to pi at the origin: the
-    # interpolation is then accurate also for small windows
-    return np.log(u), ee / (u[:, None] * u[None, :])
+# nodes of the integral on the angle in airy_rectangle_energy
+_AIRY_ANGLE_NODES = 256
 
 
 def airy_rectangle_energy(u, v):
-    """Fraction of the total energy of an Airy pattern inside a rectangle.
+    r"""Fraction of the total energy of an Airy pattern inside a rectangle.
 
     Parameters
     ----------
     u, v: float or :class:`~numpy.ndarray`
         half widths of the rectangle along the two axes, in units of
         ``F_x * wl`` and ``F_y * wl`` respectively (``F`` is the f-number
-        along the axis).
+        along the axis). Finite and not negative; the two are broadcast
+        together.
 
     Returns
     -------
-    :class:`~numpy.ndarray`
-        energy inside ``|x| < u, |y| < v`` divided by the total energy.
+    float or :class:`~numpy.ndarray`
+        energy inside ``|x| < u, |y| < v`` divided by the total energy. It is
+        0 when one of the half widths is 0.
 
     Notes
     -----
-    The values come from a table computed once (lazily) and interpolated
-    bilinearly in ``log(u)``, ``log(v)`` (the interpolated quantity is
-    ``EE / (u v)``, which is smooth). Half widths beyond the table (300)
-    are clamped to it (the neglected energy is below ``3e-4``); below
-    0.04 the energy is proportional to the area of the rectangle.
+    The pattern is that of a circular aperture without obscuration,
+    :math:`I(r) = [2 J_1(\pi r) / (\pi r)]^2`, with ``r`` in units of
+    ``F * wl``. The fraction of its energy inside a circle is exact:
+
+    .. math::
+        E(r) = 1 - J_0^2(\pi r) - J_1^2(\pi r)
+
+    The pattern has the same value all around the centre, so the energy in the
+    rectangle is the mean over the angle of :math:`E` at the distance of the
+    edge in that direction. In a quadrant the edge is at
+    :math:`u / \cos\theta` up to the corner, and at :math:`v / \cos\theta'`
+    from there, with :math:`\theta'` measured from the other axis:
+
+    .. math::
+        \frac{2}{\pi} \left[
+        \int_0^{\arctan(v/u)} E\left(\frac{u}{\cos\theta}\right) d\theta +
+        \int_0^{\arctan(u/v)} E\left(\frac{v}{\cos\theta'}\right) d\theta'
+        \right]
+
+    Each integral is computed with 256 Gauss-Legendre nodes. The error was
+    measured against the same integrals with 3000 nodes, on random half widths
+    between 1e-3 and 1e4, long and thin rectangles included: it is below 1e-12
+    when both half widths are below 30, and about 1e-6 at most beyond.
+
+    Examples
+    --------
+    The square that contains the first dark ring, which is at 1.22 ``F * wl``:
+
+    >>> round(float(airy_rectangle_energy(1.22, 1.22)), 6)
+    0.844488
     """
-    global _AIRY_EE_TABLE
-    if _AIRY_EE_TABLE is None:
-        _AIRY_EE_TABLE = _build_airy_ee_table()
-    logu, ee = _AIRY_EE_TABLE
-    lo, hi = np.exp(logu[0]), np.exp(logu[-1])
     u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
-    uc, vc = np.clip(u, lo, hi), np.clip(v, lo, hi)
-    fu = np.interp(np.log(uc), logu, np.arange(logu.size))
-    fv = np.interp(np.log(vc), logu, np.arange(logu.size))
-    i = np.minimum(fu.astype(int), logu.size - 2)
-    j = np.minimum(fv.astype(int), logu.size - 2)
-    a, b = fu - i, fv - j
-    g = (
-        ee[i, j] * (1 - a) * (1 - b)
-        + ee[i + 1, j] * a * (1 - b)
-        + ee[i, j + 1] * (1 - a) * b
-        + ee[i + 1, j + 1] * a * b
-    )
-    # EE = g * u * v; below the table g is constant (energy ~ area)
-    return g * np.minimum(u, hi) * np.minimum(v, hi)
+    empty = (u <= 0) | (v <= 0)
+    u, v = np.where(empty, 1.0, u), np.where(empty, 1.0, v)
+    nodes, weights = np.polynomial.legendre.leggauss(_AIRY_ANGLE_NODES)
+    energy = np.zeros(u.shape)
+    for near, far in ((u, v), (v, u)):
+        # with 1 / cos(theta) = cosh(s) the distance of the edge is
+        # near * cosh(s) and d(theta) = ds / cosh(s). In a long and thin
+        # rectangle theta crowds the nodes away from the far end, s does not.
+        half = 0.5 * np.arcsinh(far / near)[..., None]
+        stretch = np.cosh(half * (nodes + 1.0))
+        z = np.pi * near[..., None] * stretch
+        encircled = 1.0 - j0(z) ** 2 - j1(z) ** 2
+        energy = energy + np.sum(half * weights * encircled / stretch, axis=-1)
+    return np.where(empty, 0.0, 2.0 / np.pi * energy)[()]
 
 
 def _window_energy_fraction(shape, fnum, ratio, wl, delta, nx, ny, valid):

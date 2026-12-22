@@ -127,10 +127,11 @@ class CachedData(log.Logger):
 
             self.debug(f"data stored in: {self.fname}")
         else:
-            path = Path(os.path.join(os.getcwd(), "tmp"))
-            tempfile.tempdir = path
-            tempfile.tempdir.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as tmp_file:
+            self._tmp_dir = Path(os.path.join(os.getcwd(), "tmp"))
+            self._tmp_dir.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                suffix=".h5", dir=self._tmp_dir, delete=False
+            ) as tmp_file:
                 self.fname = tmp_file.name
             self.output = h5py.File(self.fname, "w", rdcc_w0=1)
             self.tmp = True
@@ -153,12 +154,8 @@ class CachedData(log.Logger):
 
         mem_size = RunConfig.chunk_size * 1e6  # convert to Mbs
         image_size = axis1 * axis2 * np.dtype(dtype).itemsize
-        axis0_chunk = min(axis0, int(mem_size // image_size))
-
-        # Check if dataset already exists and remove it with warning
-        # if self.dataset_path in self.output:
-        #     self.warning(f"Dataset '{self.dataset_path}' already exists. Overwriting.")
-        #     del self.output[self.dataset_path]
+        # at least one frame per chunk, even when a frame is larger than chunk_size
+        axis0_chunk = max(1, min(axis0, int(mem_size // image_size)))
 
         # we create an empty dataset (full of zeros) of a given shape, chunked of the first axis
         self.chunked_dataset = self.output.create_dataset(
@@ -180,36 +177,6 @@ class CachedData(log.Logger):
         self.output[new_name] = self.output[self.dataset_name]
         del self.output[self.dataset_name]
         self.dataset_name = new_name
-
-    # to perform any operation, we iterate over the chunks built on the first axis
-    # def _get_val_in_slice(self, other, i):
-    #     """Returns the values contained in chunk built on the first axis."""
-    #     if hasattr(other, 'dataset'):
-    #         return other.dataset[i, :, :]
-    #     elif hasattr(other, 'shape'):
-    #         return other[i, :, :]
-    #     else:
-    #         return np.ones(self.dataset[i, :, :].shape) * other
-    #
-    # def _create_new_instance(self):
-    #     return CachedData(*self.dataset.shape, output=self.fname,
-    #                       output_path=self.output_path)
-    #
-    # @property
-    # def dataset(self):
-    #     """h5py dataset used to store the data"""
-    #     return self._dataset
-    #
-    # @dataset.setter
-    # def dataset(self, other):
-    #     """ This setter implements the slicing/caching system"""
-    #     self._dataset = other
-    #     self.output.flush()
-    #
-    # @dataset.deleter
-    # def dataset(self):
-    #     """It empties the dataset"""
-    #     del self._dataset
 
     def __del__(self):
         """Garbage collector"""
@@ -242,12 +209,10 @@ class CachedData(log.Logger):
                 if Path(self.fname.name).is_file():
                     self.warning(f"file not deleted: {self.fname.name}")
 
-            # if temp dir is empty, delete it
-            try:
-                if not any(tempfile.tempdir.iterdir()):
-                    os.rmdir(tempfile.tempdir)
-                    self.debug(f"temporary dir deleted: {tempfile.tempdir}")
-            except FileNotFoundError:
-                pass
-            except AttributeError:
-                pass
+            # Remove the temporary directory only if it is empty; never mutate
+            # global tempfile.tempdir so concurrent workers do not interfere.
+            tmp_dir = getattr(self, "_tmp_dir", None)
+            if tmp_dir is not None:
+                with contextlib.suppress(OSError):
+                    tmp_dir.rmdir()
+                    self.debug(f"temporary dir deleted: {tmp_dir}")

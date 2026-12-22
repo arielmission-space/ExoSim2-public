@@ -41,12 +41,9 @@ class ParseOpticalElement(Task):
         wl = self.get_task_param("wavelength")
         tt = self.get_task_param("time")
 
-        element_task = (
-            klass_factory.find_task(parameters["task_model"], LoadOpticalElement)
-            if "task_model" in parameters
-            else LoadOpticalElement
+        task_instance = klass_factory.find_and_run_task(
+            parameters, "task_model", LoadOpticalElement
         )
-        task_instance = element_task()
         radiance, efficiency = task_instance(
             parameters=parameters, wavelength=wl, time=tt
         )

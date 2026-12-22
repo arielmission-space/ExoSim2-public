@@ -46,7 +46,7 @@ def run_pytest(test_paths: list[str], **options) -> int:
 
     # Add parallel execution
     if options.get("parallel") and check_dependency("xdist"):
-        cmd.extend(["-n", "auto"])
+        cmd.extend(["-n", "auto", "--maxprocesses", "8", "--dist", "loadscope"])
     elif options.get("parallel"):
         print("Warning: pytest-xdist not available, running sequentially")
 
@@ -165,11 +165,11 @@ def main() -> None:
             print("No legacy tests directory found")
             sys.exit(1)
     elif args.category == "all":
-        # Run all new tests
-        test_paths = ["test_suite/"]
+        # Run all tests
+        test_paths = ["tests/"]
     elif args.module:
         # Run specific module tests
-        module_path = base_dir / "test_suite" / "unit" / args.module
+        module_path = base_dir / "tests" / "unit" / args.module
         if module_path.exists():
             test_paths = [str(module_path)]
         else:
@@ -178,9 +178,9 @@ def main() -> None:
     else:
         # Default to unit tests
         if args.category == "unit":
-            test_paths = ["test_suite/unit/"]
+            test_paths = ["tests/unit/"]
         elif args.category == "integration":
-            test_paths = ["test_suite/integration/"]
+            test_paths = ["tests/integration/"]
 
     if not test_paths:
         print("No test paths determined")

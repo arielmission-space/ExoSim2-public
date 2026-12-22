@@ -616,9 +616,6 @@ class Signal(log.Logger):
             data to use as replacement for the existing ones.
         """
         start, end = self._find_slice(start_time, end_time)
-        # if self.cached:
-        #     self.cached_data.dataset[start:end, :, :] = data
-        # else:
         self.data[start:end, :, :] = data
 
     # Here we define the class iterators. These are useful to write data
@@ -648,10 +645,6 @@ class Signal(log.Logger):
                 val = other.data * other.data_units.to(self.data_units)
             except TypeError:
                 val = other._data * other.data_units.to(self.data_units)
-        elif hasattr(other, "cached_data"):
-            val = other.cached_data
-        # elif hasattr(other, 'data'):
-        #     val = other.data
         else:
             val = other
         return val
@@ -676,8 +669,8 @@ class Signal(log.Logger):
         metadata: dict | None = None,
         dataset_name: str | None = None,
     ) -> Signal:
-        # check if overwrite data
-        if not cached:
+        # None keeps the value of this signal; an explicit False is honoured
+        if cached is None:
             cached = self.cached
         if not shape:
             shape = self.shape
@@ -686,13 +679,10 @@ class Signal(log.Logger):
         if not output_path:
             output_path = self.output_path
         if not metadata:
-            metadata = self.metadata
+            # a dictionary of its own: a key set on the new signal must not
+            # appear in this one, and the other way round
+            metadata = dict(self.metadata)
 
-        # check on cached data
-        # if self.cached:
-        #     data = self._data.dataset
-        # else:
-        #
         data = self.data
 
         # if no unit provided use the first class unit
@@ -700,20 +690,7 @@ class Signal(log.Logger):
             unit = self.data_units
 
         # given the unit, check the right class to instantiate
-        if unit == u.W / u.m**2 / u.um:
-            klass = Sed
-        elif unit == u.W / u.m**2 / u.um / u.sr:
-            klass = Radiance
-        elif unit == u.ct / u.s:
-            klass = CountsPerSecond
-        elif unit == u.ct:
-            klass = Counts
-        elif unit == u.adu:
-            klass = Adu
-        elif unit == u.Unit(""):
-            klass = Dimensionless
-        else:
-            klass = Signal
+        klass = signal_class(unit)
         return klass(
             spectral=self.spectral * self.spectral_units,
             data=data * unit,
@@ -735,6 +712,11 @@ class Signal(log.Logger):
         ----------
         kwargs: dict
             Dictionary of parameters to overwrite. The parameters that can be included in the list are `cached`, `metadata`, `dataset_name`, 'output`, `output_path`.
+            The copy of a cached signal is cached too, in a new dataset of the
+            same output, unless ``cached=False`` is given.
+            Without ``metadata``, the copy gets its own dictionary with the same
+            entries: a key set on one of the two signals does not appear in the
+            other. The values themselves are not copied.
 
         Returns
         -------
@@ -755,12 +737,14 @@ class Signal(log.Logger):
         """
         return self._create_new_instance(**kwargs)
 
+    # Arithmetic returns a Signal in memory, also for a cached operand: the
+    # result is computed from ``data``, which is already in memory, and writing
+    # it to the output file would add a dataset nobody asked for. To store a
+    # result, use ``result.copy(cached=True, output=..., dataset_name=...)``.
     def __add__(self, other: ArrayType | Signal | ValueType) -> Signal:
         val = self._check_other_val_sum(other)
-        out_class = self._create_new_instance()
+        out_class = self._create_new_instance(cached=False)
         out_class.data = self.data + val
-        if isinstance(out_class.data, CachedData):  # type: ignore
-            out_class.cached = True
         return out_class
 
     def __radd__(self, other: ArrayType | Signal | ValueType) -> Signal:
@@ -768,10 +752,8 @@ class Signal(log.Logger):
 
     def __sub__(self, other):
         val = self._check_other_val_sum(other)
-        out_class = self._create_new_instance()
+        out_class = self._create_new_instance(cached=False)
         out_class.data = self.data - val
-        if isinstance(out_class.data, CachedData):  # type: ignore
-            out_class.cached = True
         return out_class
 
     def __rsub__(self, other: ArrayType | Signal | ValueType) -> Signal:
@@ -779,7 +761,9 @@ class Signal(log.Logger):
 
     def __mul__(self, other: ArrayType | Signal | ValueType) -> Signal:
         val, units = self._check_other_val_product(other)
-        out_class = self._create_new_instance(unit=self.data_units * units)
+        out_class = self._create_new_instance(
+            unit=self.data_units * units, cached=False
+        )
         out_class.data = self.data * val
         if hasattr(out_class.data, "unit"):
             out_class.data = out_class.data.value
@@ -790,7 +774,9 @@ class Signal(log.Logger):
 
     def __truediv__(self, other: ArrayType | Signal | ValueType) -> Signal:
         val, units = self._check_other_val_product(other)
-        out_class = self._create_new_instance(unit=self.data_units / units)
+        out_class = self._create_new_instance(
+            unit=self.data_units / units, cached=False
+        )
         out_class.data = self.data / val
         if hasattr(out_class.data, "unit"):
             out_class.data = out_class.data.value
@@ -798,7 +784,9 @@ class Signal(log.Logger):
 
     def __rtruediv__(self, other: ArrayType | Signal | ValueType) -> Signal:
         val, units = self._check_other_val_product(other)
-        out_class = self._create_new_instance(unit=units / self.data_units)
+        out_class = self._create_new_instance(
+            unit=units / self.data_units, cached=False
+        )
         out_class.data = val / self.data
         if hasattr(out_class.data, "unit"):
             out_class.data = out_class.data.value
@@ -806,7 +794,9 @@ class Signal(log.Logger):
 
     def __floordiv__(self, other: ArrayType | Signal | ValueType) -> Signal:
         val, units = self._check_other_val_product(other)
-        out_class = self._create_new_instance(unit=self.data_units / units)
+        out_class = self._create_new_instance(
+            unit=self.data_units / units, cached=False
+        )
         out_class.data = self.data // val
         if hasattr(out_class.data, "unit"):
             out_class.data = out_class.data.value
@@ -814,207 +804,130 @@ class Signal(log.Logger):
 
     def __rfloordiv__(self, other: ArrayType | Signal | ValueType) -> Signal:
         val, units = self._check_other_val_product(other)
-        out_class = self._create_new_instance(unit=units / self.data_units)
+        out_class = self._create_new_instance(
+            unit=units / self.data_units, cached=False
+        )
         out_class.data = val // self.data
         if hasattr(out_class.data, "unit"):
             out_class.data = out_class.data.value
         return out_class
 
 
-class Sed(Signal):
+class _FixedUnitSignal(Signal):
+    """
+    A :class:`Signal` whose data always have the unit in ``_unit``.
+
+    Data given in another unit are converted to it; data in a unit that cannot be
+    converted raise :class:`astropy.units.UnitConversionError`, a subclass of
+    :class:`astropy.units.UnitsError`, so that code catching either still works.
+    The subclasses below only set ``_unit``.
+    """
+
+    _unit = None
+
+    def __init__(
+        self,
+        spectral: ArrayType = [0] * u.um,
+        data: ArrayType = None,
+        time: ArrayType = [0] * u.hr,
+        spatial: ArrayType = [0] * u.um,
+        **kwargs,
+    ) -> None:
+        self.set_log_name()
+
+        unit = u.Unit(self._unit)
+        if hasattr(data, "unit") and self._normalize_units(
+            data.unit
+        ) != self._normalize_units(unit):
+            try:
+                data = data.to(unit)
+            except u.UnitConversionError:
+                self.error(_invalid_units)
+                raise u.UnitConversionError(_invalid_units) from None
+        kwargs.pop("data_units", None)
+
+        super().__init__(
+            spectral,
+            data,
+            time,
+            data_units=unit,
+            spatial=spatial,
+            **kwargs,
+        )
+
+
+class Sed(_FixedUnitSignal):
     r"""
     It's a Signal class with data having units of :math:`[W m^{-2} \mu m^{-1}]`
     """
 
-    def __init__(
-        self,
-        spectral: ArrayType = [0] * u.um,
-        data: ArrayType = None,
-        time: ArrayType = [0] * u.hr,
-        spatial: ArrayType = [0] * u.um,
-        **kwargs,
-    ) -> None:
-        self.set_log_name()
-
-        if hasattr(data, "unit") and self._normalize_units(
-            data.unit
-        ) != self._normalize_units(u.W / u.m**2 / u.um):
-            try:
-                data = data.to(u.W / u.m**2 / u.um)
-            except u.UnitConversionError:
-                self.error(_invalid_units)
-                raise u.UnitsError(_invalid_units) from None
-        kwargs.pop("data_units", None)
-
-        super().__init__(
-            spectral,
-            data,
-            time,
-            data_units=u.W / u.m**2 / u.um,
-            spatial=spatial,
-            **kwargs,
-        )
+    _unit = u.W / u.m**2 / u.um
 
 
-class Radiance(Signal):
+class Radiance(_FixedUnitSignal):
     r"""
     It's a Signal class with data having units of :math:`[W m^{-2} \mu m^{-1} sr^{-1}]`
     """
 
-    def __init__(
-        self,
-        spectral: ArrayType = [0] * u.um,
-        data: ArrayType = None,
-        time: ArrayType = [0] * u.hr,
-        spatial: ArrayType = [0] * u.um,
-        **kwargs,
-    ) -> None:
-        self.set_log_name()
-
-        if hasattr(data, "unit") and self._normalize_units(
-            data.unit
-        ) != self._normalize_units(u.W / u.m**2 / u.um / u.sr):
-            try:
-                data = data.to(u.W / u.m**2 / u.um / u.sr)
-            except u.UnitConversionError:
-                self.error(_invalid_units)
-                raise u.UnitsError(_invalid_units) from None
-        kwargs.pop("data_units", None)
-
-        super().__init__(
-            spectral,
-            data,
-            time,
-            data_units=u.W / u.m**2 / u.um / u.sr,
-            spatial=spatial,
-            **kwargs,
-        )
+    _unit = u.W / u.m**2 / u.um / u.sr
 
 
-class CountsPerSecond(Signal):
+class CountsPerSecond(_FixedUnitSignal):
     r"""
     It's a Signal class with data having units of :math:`[ct/s]`
     """
 
-    def __init__(
-        self,
-        spectral: ArrayType = [0] * u.um,
-        data: ArrayType = None,
-        time: ArrayType = [0] * u.hr,
-        spatial: ArrayType = [0] * u.um,
-        **kwargs,
-    ) -> None:
-        self.set_log_name()
-
-        if hasattr(data, "unit") and self._normalize_units(
-            data.unit
-        ) != self._normalize_units(u.ct / u.s):
-            try:
-                data = data.to(u.ct / u.s)
-            except u.UnitConversionError:
-                self.error(_invalid_units)
-                raise u.UnitsError(_invalid_units) from None
-        kwargs.pop("data_units", None)
-
-        super().__init__(
-            spectral,
-            data,
-            time,
-            data_units=u.ct / u.s,
-            spatial=spatial,
-            **kwargs,
-        )
+    _unit = u.ct / u.s
 
 
-class Counts(Signal):
+class Counts(_FixedUnitSignal):
     r"""
     It's a Signal class with data having units of :math:`[ct]`
     """
 
-    def __init__(
-        self,
-        spectral: ArrayType = [0] * u.um,
-        data: ArrayType = None,
-        time: ArrayType = [0] * u.hr,
-        spatial: ArrayType = [0] * u.um,
-        **kwargs,
-    ) -> None:
-        self.set_log_name()
-
-        if hasattr(data, "unit") and self._normalize_units(
-            data.unit
-        ) != self._normalize_units(u.ct):
-            try:
-                data = data.to(u.ct)
-            except u.UnitConversionError:
-                self.error(_invalid_units)
-                raise u.UnitsError(_invalid_units) from None
-        kwargs.pop("data_units", None)
-
-        super().__init__(
-            spectral,
-            data,
-            time,
-            data_units=u.ct,
-            spatial=spatial,
-            **kwargs,
-        )
+    _unit = u.ct
 
 
-class Adu(Signal):
+class Adu(_FixedUnitSignal):
     r"""
     It's a Signal class with data having units of :math:`[adu/s]`
     """
 
-    def __init__(
-        self,
-        spectral: ArrayType = [0] * u.um,
-        data: ArrayType = None,
-        time: ArrayType = [0] * u.hr,
-        spatial: ArrayType = [0] * u.um,
-        **kwargs,
-    ) -> None:
-        self.set_log_name()
-
-        if hasattr(data, "unit") and self._normalize_units(
-            data.unit
-        ) != self._normalize_units(u.adu):
-            try:
-                data = data.to(u.adu)
-            except u.UnitConversionError:
-                self.error(_invalid_units)
-                raise u.UnitsError(_invalid_units) from None
-        kwargs.pop("data_units", None)
-
-        super().__init__(
-            spectral,
-            data,
-            time,
-            data_units=u.adu,
-            spatial=spatial,
-            **kwargs,
-        )
+    _unit = u.adu
 
 
-class Dimensionless(Signal):
+class Dimensionless(_FixedUnitSignal):
     """
     It's a Signal class with data having no units
     """
 
-    def __init__(
-        self,
-        spectral: ArrayType = [0] * u.um,
-        data: ArrayType = None,
-        time: ArrayType = [0] * u.hr,
-        spatial: ArrayType = [0] * u.um,
-        **kwargs,
-    ) -> None:
-        self.set_log_name()
+    _unit = u.Unit("")
 
-        if hasattr(data, "unit") and self._normalize_units(
-            data.unit
-        ) != self._normalize_units(u.Unit("")):
-            data.to(u.Unit(""))
-        kwargs.pop("data_units", None)
 
-        super().__init__(spectral, data, time, u.Unit(""), spatial=spatial, **kwargs)
+def signal_class(unit: UnitType) -> type:
+    """
+    The :class:`Signal` class for data in a unit.
+
+    Parameters
+    ----------
+    unit: :class:`astropy.units.Unit`
+        unit of the data
+
+    Returns
+    -------
+    type
+        :class:`Sed`, :class:`Radiance`, :class:`CountsPerSecond`,
+        :class:`Counts`, :class:`Adu` or :class:`Dimensionless` when ``unit``
+        is equal to theirs, :class:`Signal` otherwise
+
+    Examples
+    --------
+    >>> signal_class(u.ct / u.s).__name__
+    'CountsPerSecond'
+    >>> signal_class(u.m).__name__
+    'Signal'
+    """
+    for klass in (Sed, Radiance, CountsPerSecond, Counts, Adu, Dimensionless):
+        if unit == klass._unit:
+            return klass
+    return Signal

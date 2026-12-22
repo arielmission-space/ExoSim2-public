@@ -1,5 +1,6 @@
+import contextlib
 import os
-from collections import OrderedDict
+import tempfile
 
 import astropy.units as u
 import h5py
@@ -8,17 +9,15 @@ import numpy as np
 import exosim.log as log
 import exosim.tasks.detector as detector
 from exosim.models.signal import Counts
-from exosim.output import HDF5OutputGroup, SetOutput
+from exosim.output import HDF5Output, HDF5OutputGroup, SetOutput
 from exosim.output.hdf5.utils import copy_file, recursively_read_dict_contents
 from exosim.utils.ascii_arts import astronomer3
+from exosim.utils.channels import channels_by_name
 from exosim.utils.checks import look_for_key
 from exosim.utils.klass_factory import find_and_run_task
 from exosim.utils.prepare_recipes import (
-    clean_config_files,
-    copy_input_files,
-    load_options,
+    start_recipe,
 )
-from exosim.utils.run_config import RunConfig
 from exosim.utils.timed_class import TimedClass
 
 
@@ -52,14 +51,10 @@ class CreateNDRs(TimedClass, log.Logger):
         """
 
         super().__init__()
-        self.graphics(astronomer3)
-        RunConfig.stats()
-
-        self.announce("started")
-        clean_config_files()
         self.input = input_file
-        self.mainConfig, self.payloadConfig = load_options(options_file)
-        copy_input_files(os.path.dirname(os.path.abspath(output_file)))
+        self.mainConfig, self.payloadConfig = start_recipe(
+            self, astronomer3, options_file, output_file
+        )
 
         output = SetOutput(output_file)
 
@@ -69,11 +64,7 @@ class CreateNDRs(TimedClass, log.Logger):
         with output.use(append=True, cache=True) as out:
             output_grp = out.create_group("channels")
             for ch in ch_list:
-                ch_description = (
-                    self.payloadConfig["channel"][ch]
-                    if isinstance(self.payloadConfig["channel"], OrderedDict)
-                    else self.payloadConfig["channel"]
-                )
+                ch_description = channels_by_name(self.payloadConfig["channel"])[ch]
                 # prepare output
                 self.announce(f"iterating over {ch}")
                 ch_grp = output_grp.create_group(ch)
@@ -99,162 +90,174 @@ class CreateNDRs(TimedClass, log.Logger):
                     ch_grp,
                 )
 
-                # add dark current
-                if look_for_key(ch_description["detector"], "dark_current", True):
-                    dc_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "dc_task",
-                        detector.AddConstantDarkCurrent,
+                tmp_sub_ndrs = getattr(sub_ndrs, "_temp_output", None)
+                try:
+                    # add dark current
+                    if look_for_key(ch_description["detector"], "dark_current", True):
+                        dc_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "dc_task",
+                            detector.AddConstantDarkCurrent,
+                        )
+                        dc_instance(
+                            subexposures=sub_ndrs,
+                            parameters=ch_description,
+                            integration_times=integration_times,
+                            output=sim_grp,
+                        )
+
+                    # add shot noise
+                    if look_for_key(ch_description["detector"], "shot_noise", True):
+                        addShotNoise = detector.AddShotNoise()
+                        addShotNoise(subexposures=sub_ndrs, output=sim_grp)
+
+                    # add cosmic rays
+                    if look_for_key(ch_description["detector"], "cosmic_rays", True):
+                        cosmic_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "cosmic_rays_task",
+                            detector.AddCosmicRays,
+                        )
+                        cosmic_instance(
+                            subexposures=sub_ndrs,
+                            parameters=ch_description,
+                            integration_times=integration_times,
+                            output=sim_grp,
+                        )
+
+                    # prepare accumulation
+                    n_subexposures_per_ramp = (
+                        sub_ndrs.dataset.shape[0] // number_of_exposures
                     )
-                    dc_instance(
+                    base = np.arange(0, number_of_exposures, 1)
+                    state_machine = np.repeat(base, n_subexposures_per_ramp)
+
+                    # accumulate ndrs
+                    accumulateSubExposures = detector.AccumulateSubExposures()
+                    accumulateSubExposures(
+                        subexposures=sub_ndrs, state_machine=state_machine
+                    )
+
+                    # add reset bias
+                    if look_for_key(ch_description["detector"], "ktc_offset", True):
+                        reset_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "ktc_offset_task",
+                            detector.AddKTC,
+                        )
+                        reset_instance(
+                            subexposures=sub_ndrs,
+                            parameters=ch_description,
+                            state_machine=state_machine,
+                            output=sim_grp,
+                        )
+
+                    # apply dead pixels map
+                    if look_for_key(ch_description["detector"], "dead_pixels", True):
+                        dp_map_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "dp_map_task",
+                            detector.ApplyDeadPixelsMap,
+                        )
+                        dp_map_instance(
+                            subexposures=sub_ndrs,
+                            parameters=ch_description,
+                            output=sim_grp,
+                        )
+
+                    # apply pixel non linearity
+                    if look_for_key(
+                        ch_description["detector"], "pixel_non_linearity", True
+                    ):
+                        pnl_map_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "pnl_map_task",
+                            detector.LoadPixelsNonLinearityMap,
+                        )
+                        pnl_map = pnl_map_instance(
+                            parameters=ch_description,
+                            output=sim_grp,
+                        )
+                        pnl_apply_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "pnl_task",
+                            detector.ApplyPixelsNonLinearity,
+                        )
+                        pnl_apply_instance(subexposures=sub_ndrs, parameters=pnl_map)
+
+                    # apply pixel saturation
+                    if look_for_key(ch_description["detector"], "saturation", True):
+                        sat_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "sat_task",
+                            detector.ApplySimpleSaturation,
+                        )
+                        sat_instance(subexposures=sub_ndrs, parameters=ch_description)
+
+                    # add read noise
+                    if look_for_key(ch_description["detector"], "read_noise", True):
+                        read_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "read_noise_task",
+                            detector.AddNormalReadNoise,
+                        )
+                        read_instance(
+                            subexposures=sub_ndrs,
+                            parameters=ch_description,
+                            output=sim_grp,
+                        )
+
+                    # add gain drift
+                    if look_for_key(ch_description["detector"], "gain_drift", True):
+                        gain_instance = find_and_run_task(
+                            ch_description["detector"],
+                            "gain_drift_task",
+                            detector.AddGainDrift,
+                        )
+                        gain_instance(
+                            subexposures=sub_ndrs,
+                            parameters=ch_description,
+                            output=sim_grp,
+                        )
+
+                    # converting to digital
+                    if look_for_key(ch_description["detector"], "ADC", True):
+                        analogToDigital = detector.AnalogToDigital()
+                        sub_ndrs = analogToDigital(
+                            subexposures=sub_ndrs,
+                            parameters=ch_description,
+                            output=sim_grp,
+                        )
+
+                    # merging groups' ndrs
+                    mergeGroups = detector.MergeGroups()
+                    merged_ndrs = mergeGroups(
                         subexposures=sub_ndrs,
-                        parameters=ch_description,
-                        integration_times=integration_times,
-                        output=sim_grp,
+                        n_groups=n_groups_per_ramp * number_of_exposures,
+                        n_ndrs=n_subexposures_per_groups,
+                        output=ch_grp,
                     )
 
-                # add shot noise
-                if look_for_key(ch_description["detector"], "shot_noise", True):
-                    addShotNoise = detector.AddShotNoise()
-                    addShotNoise(subexposures=sub_ndrs, output=sim_grp)
+                    merged_ndrs.metadata.update(
+                        {"n_groups_per_ramp": n_groups_per_ramp}
+                    )
+                    merged_ndrs.write()
 
-                # add cosmic rays
-                if look_for_key(ch_description["detector"], "cosmic_rays", True):
-                    cosmic_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "cosmic_rays_task",
-                        detector.AddCosmicRays,
-                    )
-                    cosmic_instance(
-                        subexposures=sub_ndrs,
-                        parameters=ch_description,
-                        integration_times=integration_times,
-                        output=sim_grp,
-                    )
-
-                # prepare accumulation
-                n_subexposures_per_ramp = (
-                    sub_ndrs.dataset.shape[0] // number_of_exposures
-                )
-                base = np.arange(0, number_of_exposures, 1)
-                state_machine = np.repeat(base, n_subexposures_per_ramp)
-
-                # accumulate ndrs
-                accumulateSubExposures = detector.AccumulateSubExposures()
-                accumulateSubExposures(
-                    subexposures=sub_ndrs, state_machine=state_machine
-                )
-
-                # add reset bias
-                if look_for_key(ch_description["detector"], "ktc_offset", True):
-                    reset_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "ktc_offset_task",
-                        detector.AddKTC,
-                    )
-                    reset_instance(
-                        subexposures=sub_ndrs,
-                        parameters=ch_description,
-                        state_machine=state_machine,
-                        output=sim_grp,
-                    )
-
-                # apply dead pixels map
-                if look_for_key(ch_description["detector"], "dead_pixels", True):
-                    dp_map_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "dp_map_task",
-                        detector.ApplyDeadPixelsMap,
-                    )
-                    dp_map_instance(
-                        subexposures=sub_ndrs,
-                        parameters=ch_description,
-                        output=sim_grp,
-                    )
-
-                # apply pixel non linearity
-                if look_for_key(
-                    ch_description["detector"], "pixel_non_linearity", True
-                ):
-                    pnl_map_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "pnl_map_task",
-                        detector.LoadPixelsNonLinearityMap,
-                    )
-                    pnl_map = pnl_map_instance(
-                        parameters=ch_description,
-                        output=sim_grp,
-                    )
-                    pnl_apply_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "pnl_task",
-                        detector.ApplyPixelsNonLinearity,
-                    )
-                    pnl_apply_instance(subexposures=sub_ndrs, parameters=pnl_map)
-
-                # apply pixel saturation
-                if look_for_key(ch_description["detector"], "saturation", True):
-                    sat_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "sat_task",
-                        detector.ApplySimpleSaturation,
-                    )
-                    sat_instance(subexposures=sub_ndrs, parameters=ch_description)
-
-                # add read noise
-                if look_for_key(ch_description["detector"], "read_noise", True):
-                    read_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "read_noise_task",
-                        detector.AddNormalReadNoise,
-                    )
-                    read_instance(
-                        subexposures=sub_ndrs,
-                        parameters=ch_description,
-                        output=sim_grp,
-                    )
-
-                # add gain drift
-                if look_for_key(ch_description["detector"], "gain_drift", True):
-                    gain_instance = find_and_run_task(
-                        ch_description["detector"],
-                        "gain_drift_task",
-                        detector.AddGainDrift,
-                    )
-                    gain_instance(
-                        subexposures=sub_ndrs,
-                        parameters=ch_description,
-                        output=sim_grp,
-                    )
-
-                # converting to digital
-                if look_for_key(ch_description["detector"], "ADC", True):
-                    analogToDigital = detector.AnalogToDigital()
-                    sub_ndrs = analogToDigital(
-                        subexposures=sub_ndrs,
-                        parameters=ch_description,
-                        output=sim_grp,
-                    )
-
-                # merging groups' ndrs
-                mergeGroups = detector.MergeGroups()
-                merged_ndrs = mergeGroups(
-                    subexposures=sub_ndrs,
-                    n_groups=n_groups_per_ramp * number_of_exposures,
-                    n_ndrs=n_subexposures_per_groups,
-                    output=ch_grp,
-                )
-
-                merged_ndrs.metadata.update({"n_groups_per_ramp": n_groups_per_ramp})
-                merged_ndrs.write()
-
-                # clean the output from redundant information
-                self.clean_output_tree(ch_grp, ["simulation_data/sub_ndrs"])
+                    # Only clean up sub_ndrs inside the output file if it was
+                    # not kept in a temporary working file.
+                    if tmp_sub_ndrs is None:
+                        self.clean_output_tree(ch_grp, ["simulation_data/sub_ndrs"])
+                finally:
+                    if tmp_sub_ndrs is not None:
+                        tmp_handle, tmp_path = tmp_sub_ndrs
+                        with contextlib.suppress(Exception):
+                            tmp_handle.close()
+                        with contextlib.suppress(OSError):
+                            os.remove(tmp_path)
 
                 self.info(f"{ch} completed.")
                 self.log_runtime(f"{ch} ended in", "info")
 
-        self.refactor_output(output_file)
         self.info(f"output {output_file} size: {out.getsize():.3f}")
         self.log_runtime_complete("recipe ended", "info")
         self.announce("ended")
@@ -385,30 +388,45 @@ class CreateNDRs(TimedClass, log.Logger):
             subexposures = se["data"]
 
             metadata = recursively_read_dict_contents(se["metadata"])
-            # create sub_ndrs data
-            sub_ndrs = Counts(
-                spectral=spectral,
-                time=time_line,
-                data=None,
-                spatial=spatial,
-                shape=(
-                    subexposures.shape[0],
-                    subexposures.shape[1],
-                    subexposures.shape[2],
-                ),
-                cached=True,
-                output=sim_grp,
-                dataset_name="sub_ndrs",
-                output_path=None,
-                metadata={"integration_times": integration_times},
-                dtype=np.float64,
-            )
-            sub_ndrs.metadata.update(metadata)
+            # Keep the transient sub_ndrs scratch cube in a temporary HDF5 file
+            # so it is never written to, deleted from, and copied out of the
+            # final product (eliminating refactor_output overhead).
+            with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as tmp_file:
+                tmp_path = tmp_file.name
+            tmp_out = HDF5Output(tmp_path, append=False, cache=True)
+            tmp_out.open()
 
-            for chunk in sub_ndrs.dataset.iter_chunks():
-                sub_ndrs.dataset[chunk] = subexposures[chunk]
+            try:
+                sub_ndrs = Counts(
+                    spectral=spectral,
+                    time=time_line,
+                    data=None,
+                    spatial=spatial,
+                    shape=(
+                        subexposures.shape[0],
+                        subexposures.shape[1],
+                        subexposures.shape[2],
+                    ),
+                    cached=True,
+                    output=tmp_out,
+                    dataset_name="sub_ndrs",
+                    output_path=None,
+                    metadata={"integration_times": integration_times},
+                    dtype=np.float64,
+                )
+                sub_ndrs.metadata.update(metadata)
+                sub_ndrs._temp_output = (tmp_out, tmp_path)
+
+                for chunk in sub_ndrs.dataset.iter_chunks():
+                    sub_ndrs.dataset[chunk] = subexposures[chunk]
                 sub_ndrs.output.flush()
-            sub_ndrs.write()
+                sub_ndrs.write()
+            except Exception:
+                with contextlib.suppress(Exception):
+                    tmp_out.close()
+                with contextlib.suppress(OSError):
+                    os.remove(tmp_path)
+                raise
 
         return sub_ndrs, sim_grp
 

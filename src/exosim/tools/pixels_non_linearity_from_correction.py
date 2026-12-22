@@ -49,7 +49,7 @@ class PixelsNonLinearityFromCorrection(PixelsNonLinearity):
     Each coefficient is normally distributed around the mean value, with a standard deviation indicated in the configuration.
     If no standard deviation is indicated, the coefficients are assumed to be constant.
 
-    The code output is a map of :math:`a_i` coefficients for each pixel, which can be injected into  :class:`~exosim.tasks.detector.applyPixelsNonLinearity.ApplyPixelsNonLinearity`.
+    The code output is a map of :math:`a_i` coefficients for each pixel, which can be injected into  :class:`~exosim.tasks.detector.apply_pixels_non_linearity.ApplyPixelsNonLinearity`.
 
     Attributes
     -----------
@@ -169,4 +169,3 @@ class PixelsNonLinearityFromCorrection(PixelsNonLinearity):
         ax.legend()
         ax.grid()
         plt.show()
-        # plt.savefig('wfc3_multiply.png')

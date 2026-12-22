@@ -27,6 +27,12 @@ set_log_level(logging.DEBUG)
 
 
 @pytest.fixture
+def test_data_dir(tmp_path):
+    """A folder of its own for each test: these tests only write there."""
+    return tmp_path
+
+
+@pytest.fixture
 def output_file(test_data_dir):
     """
     Create temporary output file for sub-exposure testing.

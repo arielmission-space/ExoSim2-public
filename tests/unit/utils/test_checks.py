@@ -117,6 +117,25 @@ class TestCheckUnits:
         assert result.unit == u.nm
         assert np.isclose(result.value, 1.0)
 
+    @pytest.mark.parametrize(
+        ("unit", "desired", "expected"),
+        [
+            (1 / u.Hz, "s", 2.0 * u.s),
+            (1 / u.s, "Hz", 2.0 * u.Hz),
+            (u.dimensionless_unscaled, "", 2.0 * u.dimensionless_unscaled),
+            (u.um, "m", 2e-6 * u.m),
+        ],
+        ids=["per hertz", "per second", "dimensionless", "micron"],
+    )
+    def test_answer_is_the_same_when_the_unit_is_remembered(
+        self, unit, desired, expected
+    ):
+        """The unit is recognised once and then remembered."""
+        for _ in range(2):
+            result = check_units(2.0 * unit, desired)
+            assert result.unit == expected.unit
+            assert result.value == pytest.approx(expected.value, rel=1e-15)
+
 
 class TestCheckUnitsLoggingBranches:
     """Cover the optional calling_class debug/branch paths of check_units."""

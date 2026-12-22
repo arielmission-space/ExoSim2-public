@@ -1,10 +1,9 @@
-from collections import OrderedDict
-
 import numpy as np
 from astropy.table import QTable
 
 from exosim.log import with_logger
-from exosim.utils.klass_factory import find_task
+from exosim.utils.channels import channels_by_name
+from exosim.utils.klass_factory import find_and_run_task
 
 
 @with_logger
@@ -53,14 +52,7 @@ def compute_noise_column(
         f"Entered compute_noise_column() for {noise_key} with {len(table)} rows"
     )
 
-    channels = payloadConfig["channel"]
-
-    if isinstance(channels, OrderedDict):
-        channel_items = channels.items()
-    else:
-        channel_items = [("single_channel", channels)]
-
-    for ch_name, ch_description in channel_items:
+    for ch_name, ch_description in channels_by_name(payloadConfig["channel"]).items():
         # Skip if noise configuration is not present
         if noise_key not in ch_description["radiometric"]:
             logger.debug(f"Channel {ch_name!r}: no {noise_key} configuration, skipping")
@@ -73,15 +65,9 @@ def compute_noise_column(
         logger.info(f"Estimating {noise_key} on {ch_name}")
 
         # Get the noise computation task (custom or default)
-        compute_noise_task = (
-            find_task(
-                ch_description["radiometric"].get(task_key),
-                default_task,
-            )
-            if task_key in ch_description["radiometric"]
-            else default_task
+        computeNoise = find_and_run_task(
+            ch_description["radiometric"], task_key, default_task
         )
-        computeNoise = compute_noise_task()
 
         # Get rows for this channel
         mask = table["ch_name"] == ch_name
@@ -108,7 +94,9 @@ def compute_noise_column(
         # Add the main noise column to the table (if output_col is specified)
         if output_col is not None:
             if output_col not in table.colnames:
-                table[output_col] = np.nan * noise.unit
+                # a channel without this noise contributes nothing to the total,
+                # as ComputeTotalNoise also assumes for the components
+                table[output_col] = np.zeros(len(table)) * noise.unit
             table[output_col][mask] = noise  # Assign all values, remove [0]!
 
             logger.debug(

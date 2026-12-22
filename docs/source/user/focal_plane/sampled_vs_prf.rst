@@ -154,7 +154,7 @@ because it builds the pixel response analytically from ``diffusion_length``,
 ``intra_pix_distance`` and ``delta_pix``, and it supports the analytic PSFs and
 :class:`~exosim.tasks.instrument.load_psf_paos.LoadPsfPaos`, not time-dependent
 PSFs
-(:class:`~exosim.tasks.instrument.loadPsfPaosTimeInterp.LoadPsfPaosTimeInterp`)
+(:class:`~exosim.tasks.instrument.load_psf_paos_time_interp.LoadPsfPaosTimeInterp`)
 or custom PSF tasks. In these cases select the sampled population explicitly:
 
 .. code-block:: xml

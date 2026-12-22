@@ -11,6 +11,7 @@ import tempfile
 from unittest.mock import MagicMock, patch
 
 import numba
+import pytest
 from click.testing import CliRunner
 
 from exosim.exosim import (
@@ -90,12 +91,39 @@ class TestFocalPlaneCommand:
         """Test basic focal plane command without optional parameters."""
         with tempfile.NamedTemporaryFile(suffix=".xml") as temp_config:
             result = self.runner.invoke(
-                cli, ["focalplane", "--configuration", temp_config.name]
+                cli, ["focalplane", "--configuration", temp_config.name, "-o", "fp.h5"]
             )
 
             assert result.exit_code == 0
             mock_create.assert_called_once()
             mock_plot.assert_not_called()
+
+    @patch("exosim.exosim.recipes.CreateFocalPlane")
+    def test_seed_option_sets_an_explicit_seed(self, mock_create):
+        """--seed sets the seed before the recipe runs, and marks it explicit."""
+        saved = (RunConfig._random_seed, RunConfig._seed_is_explicit)
+        try:
+            RunConfig._seed_is_explicit = False
+            with tempfile.NamedTemporaryFile(suffix=".xml") as temp_config:
+                result = self.runner.invoke(
+                    cli,
+                    [
+                        "focalplane",
+                        "-c",
+                        temp_config.name,
+                        "-o",
+                        "fp.h5",
+                        "--seed",
+                        "42",
+                    ],
+                )
+            assert result.exit_code == 0
+            mock_create.assert_called_once()
+            assert RunConfig.random_seed == 42
+            assert RunConfig.seed_is_explicit
+        finally:
+            RunConfig._set_seed(saved[0])
+            RunConfig._seed_is_explicit = saved[1]
 
     @patch("exosim.exosim.recipes.CreateFocalPlane")
     @patch("exosim.exosim._plot_focal_plane")
@@ -170,7 +198,7 @@ class TestRadiometricCommand:
         """Test basic radiometric command without optional parameters."""
         with tempfile.NamedTemporaryFile(suffix=".xml") as temp_config:
             result = self.runner.invoke(
-                cli, ["radiometric", "--configuration", temp_config.name]
+                cli, ["radiometric", "--configuration", temp_config.name, "-o", "r.h5"]
             )
 
             assert result.exit_code == 0
@@ -298,6 +326,8 @@ class TestSubExposuresCommand:
                     temp_config.name,
                     "--input",
                     temp_input.name,
+                    "--output",
+                    "out.h5",
                 ],
             )
 
@@ -375,6 +405,8 @@ class TestNDRsCommand:
                     temp_config.name,
                     "--input",
                     temp_input.name,
+                    "--output",
+                    "out.h5",
                 ],
             )
 
@@ -450,7 +482,7 @@ class TestCommandParameterValidation:
 class TestPlotFunctions:
     """Test plot functions for CLI commands."""
 
-    @patch("exosim.plots.FocalPlanePlotter")
+    @patch("exosim.plots.products.FocalPlanePlotter")
     @patch("os.makedirs")
     def test_plot_focal_plane_function(self, mock_makedirs, mock_plotter_class):
         """Test _plot_focal_plane function with linear scale."""
@@ -478,7 +510,7 @@ class TestPlotFunctions:
             # Check that plots directory was created
             mock_makedirs.assert_called_once()
 
-    @patch("exosim.plots.FocalPlanePlotter")
+    @patch("exosim.plots.products.FocalPlanePlotter")
     @patch("os.makedirs")
     def test_plot_focal_plane_db_scale(self, mock_makedirs, mock_plotter_class):
         """Test _plot_focal_plane function with dB scale."""
@@ -495,7 +527,7 @@ class TestPlotFunctions:
                 time_step=0, scale="dB"
             )
 
-    @patch("exosim.plots.RadiometricPlotter")
+    @patch("exosim.plots.products.RadiometricPlotter")
     @patch("os.makedirs")
     def test_plot_radiometric_function(self, mock_makedirs, mock_plotter_class):
         """Test _plot_radiometric function."""
@@ -508,12 +540,14 @@ class TestPlotFunctions:
 
             _plot_radiometric(output_file)
 
-            mock_plotter_class.assert_called_once_with(input=output_file)
+            mock_plotter_class.assert_called_once_with(
+                input=output_file, table_path="radiometric"
+            )
             mock_plotter.plot_table.assert_called_once()
             mock_plotter.plot_apertures.assert_called_once()
             assert mock_plotter.save_fig.call_count == 2
 
-    @patch("exosim.plots.SubExposuresPlotter")
+    @patch("exosim.plots.products.SubExposuresPlotter")
     @patch("os.makedirs")
     def test_plot_subexposures_function(self, mock_makedirs, mock_plotter_class):
         """Test _plot_subexposures function."""
@@ -530,7 +564,7 @@ class TestPlotFunctions:
             mock_plotter_class.assert_called_once_with(input=output_file)
             mock_plotter.plot.assert_called_once_with(expected_plot_dir)
 
-    @patch("exosim.plots.NDRsPlotter")
+    @patch("exosim.plots.products.NDRsPlotter")
     @patch("os.makedirs")
     def test_plot_ndrs_function(self, mock_makedirs, mock_plotter_class):
         """Test _plot_ndrs function."""
@@ -596,7 +630,7 @@ class TestErrorHandling:
 
         with tempfile.NamedTemporaryFile(suffix=".xml") as temp_config:
             result = self.runner.invoke(
-                cli, ["focalplane", "--configuration", temp_config.name]
+                cli, ["focalplane", "--configuration", temp_config.name, "-o", "fp.h5"]
             )
 
             # Command should fail but not crash
@@ -682,3 +716,25 @@ class TestIntegrationScenarios:
             mock_log.assert_called_once()
             mock_threads.assert_called_once()
             mock_plot.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "command", ["focalplane", "radiometric", "subexposures", "ndrs"]
+)
+def test_output_is_required(command, tmp_path):
+    """Without --output a run is lost (or, for radiometric, fails late): the
+    command line refuses it before starting."""
+    from click.testing import CliRunner
+
+    from exosim.exosim import cli
+
+    conf = tmp_path / "conf.xml"
+    conf.write_text("<root></root>")
+    args = [command, "-c", str(conf)]
+    if command in ("subexposures", "ndrs"):
+        args += ["-i", str(conf)]
+    with patch("exosim.exosim.recipes") as recipes:
+        result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 2
+    assert "--output" in result.output
+    assert not recipes.mock_calls

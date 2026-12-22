@@ -16,6 +16,8 @@ from exosim.utils.aperture import (
     find_bin_aperture,
     find_elliptical_aperture,
     find_rectangular_aperture,
+    psf_centre,
+    whole_axis,
 )
 
 
@@ -192,3 +194,24 @@ class TestFindBinAperture:
         h, _, ene = find_bin_aperture(psf, 0.8, psf.shape[1], center=c)
         assert ene == pytest.approx(0.8, abs=0.03)
         assert h > 0
+
+
+class TestCentres:
+    def test_psf_centre_is_the_pixel_n_half(self):
+        # x (axis 1) first, as photutils wants it
+        assert psf_centre((33, 45)) == (22, 16)
+        assert psf_centre((32, 64)) == (32, 16)
+
+    @pytest.mark.parametrize("n", [1, 6, 7])
+    def test_whole_axis_covers_every_pixel(self, n):
+        centre, size = whole_axis(n)
+        assert centre - size / 2 == -0.5
+        assert centre + size / 2 == n - 0.5
+
+    @pytest.mark.parametrize(
+        "find", [find_rectangular_aperture, find_elliptical_aperture]
+    )
+    def test_default_centre_on_odd_arrays(self, find):
+        # a PSF on the pixel n // 2 of an array with an odd number of pixels
+        psf = _gaussian_psf(shape=(33, 33), sigma=3.0)
+        assert find(psf, 0.8) == find(psf, 0.8, center=(16, 16))

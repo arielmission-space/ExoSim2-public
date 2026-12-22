@@ -1,3 +1,4 @@
+import contextlib
 import os
 import tempfile
 from pathlib import Path
@@ -28,11 +29,13 @@ class SetOutput(log.Logger):
         super().__init__()
 
         self.tmp = False
+        self._tmp_dir: Path | None = None
         if filename is None:
-            path = Path(os.path.join(os.getcwd(), "tmp"))
-            tempfile.tempdir = path
-            tempfile.tempdir.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as tmp_file:
+            self._tmp_dir = Path(os.path.join(os.getcwd(), "tmp"))
+            self._tmp_dir.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                suffix=".h5", dir=self._tmp_dir, delete=False
+            ) as tmp_file:
                 filename = tmp_file.name
             self.tmp = True
         self.info(f"file name set: {filename}")
@@ -105,12 +108,9 @@ class SetOutput(log.Logger):
         if Path(self.fname).is_file():
             self.warning(f"file not deleted: {self.fname}")
 
-        # if temp dir is empty, delete it
-        try:
-            if not any(tempfile.tempdir.iterdir()):
-                os.rmdir(tempfile.tempdir)
-                self.debug(f"temporary dir deleted: {tempfile.tempdir}")
-        except FileNotFoundError:
-            pass
-        except AttributeError:
-            pass
+        # Remove the temporary directory only if it is empty; never mutate
+        # global tempfile.tempdir so concurrent workers do not interfere.
+        if self._tmp_dir is not None:
+            with contextlib.suppress(OSError):
+                self._tmp_dir.rmdir()
+                self.debug(f"temporary dir deleted: {self._tmp_dir}")

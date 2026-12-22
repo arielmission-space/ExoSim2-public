@@ -51,7 +51,7 @@ that matches its acquisition time and multiplies it by the integration time. The
 resulting foreground sub-exposure is added to the focal-plane sub-exposure and
 stored back in the output.
 
-The :class:`~exosim.tasks.subexposures.addForegrounds.AddForegrounds` task takes
+The :class:`~exosim.tasks.subexposures.add_foregrounds.AddForegrounds` task takes
 care of this:
 
 .. code-block:: python
@@ -91,7 +91,7 @@ Each pixel of the focal plane has a slightly different quantum efficiency (QE).
 
 To do it, the user can write a custom :class:`~exosim.tasks.task.Task` (see
 :ref:`Custom Tasks`), or use the default
-:class:`~exosim.tasks.subexposures.loadQeMap.LoadQeMap` task, which loads a
+:class:`~exosim.tasks.subexposures.load_qe_map.LoadQeMap` task, which loads a
 pre-computed QE variation map from an `.h5` file. If the user has their own map, a
 custom task can load it into a :class:`~exosim.models.signal.Signal`. Otherwise,
 `ExoSim` includes a tool (:ref:`tools`) that creates a QE variation map (see
@@ -100,7 +100,7 @@ simulations.
 
 The task that loads the QE variation map is named under the channel detector
 configuration, with the `qe_map_task` keyword. Here is the example with the
-default :class:`~exosim.tasks.subexposures.loadQeMap.LoadQeMap` task:
+default :class:`~exosim.tasks.subexposures.load_qe_map.LoadQeMap` task:
 
 .. code-block:: xml
 
@@ -116,7 +116,7 @@ channel of the payload.
 
 The map can also be a plain NumPy array (see the `NumPy documentation
 <https://numpy.org/devdocs/reference/generated/numpy.lib.format.html>`_), parsed
-by the :class:`~exosim.tasks.subexposures.loadQeMapNumpy.LoadQeMapNumpy` task:
+by the :class:`~exosim.tasks.subexposures.load_qe_map_numpy.LoadQeMapNumpy` task:
 
 .. code-block:: xml
 
@@ -127,7 +127,7 @@ by the :class:`~exosim.tasks.subexposures.loadQeMapNumpy.LoadQeMapNumpy` task:
         </detector>
     </channel>
 
-The :class:`~exosim.tasks.subexposures.applyQeMap.ApplyQeMap` task applies the map
+The :class:`~exosim.tasks.subexposures.apply_qe_map.ApplyQeMap` task applies the map
 to every focal plane in the channel. The QE variation map can be time-dependent
 but sampled at a different cadence from the sub-exposures, so the sub-exposure
 signal carries a new metadata key, `qe_variation_map_index`. This array is as

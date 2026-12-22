@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import numpy as np
 
 from exosim.models.signal import Counts
@@ -49,15 +47,21 @@ class ApplyPixelsNonLinearity(Task):
 
     def model(self, subexposures: Counts, parameters: dict) -> None:
         pnl_map = parameters["map"][:]
+        n_terms = len(pnl_map)
 
         for chunk in iterate_over_chunks(
             subexposures.dataset, desc="applying pixel non-linearity map"
         ):
-            data = deepcopy(subexposures.dataset[chunk])
-            npl = 0
-            for i in range(len(pnl_map)):
-                npl += data ** (i + 1) * np.repeat(
-                    pnl_map[np.newaxis, i], data.shape[0], axis=0
-                )
+            data = subexposures.dataset[chunk]
+            if n_terms == 0:
+                subexposures.dataset[chunk] = np.zeros_like(data)
+                continue
+            # Evaluate Q * (a_0 + a_1*Q + ... + a_{n-1}*Q^{n-1}) via Horner's
+            # method with broadcasting instead of repeated np.repeat/powers.
+            npl = np.broadcast_to(pnl_map[-1], data.shape).copy()
+            for i in range(n_terms - 2, -1, -1):
+                npl *= data
+                npl += pnl_map[i]
+            npl *= data
             subexposures.dataset[chunk] = npl
-            subexposures.output.flush()
+        subexposures.output.flush()

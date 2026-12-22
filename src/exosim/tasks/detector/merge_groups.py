@@ -65,17 +65,26 @@ class MergeGroups(Task):
         )
 
         if n_ndrs > 1:
-            j = 0
-            for i in tqdm(range(n_groups), desc="merging groups"):
-                merged_ndrs.dataset[i] = (
-                    subexposures.dataset[j : j + n_ndrs].sum(axis=0) / n_ndrs
+            # Batch whole groups sized to the source chunking to reduce HDF5 I/O.
+            src_chunk = (
+                subexposures.dataset.chunks[0]
+                if subexposures.dataset.chunks is not None
+                else n_ndrs
+            )
+            groups_per_batch = max(1, src_chunk // n_ndrs)
+            ny = subexposures.dataset.shape[1]
+            nx = subexposures.dataset.shape[2]
+            for g0 in tqdm(range(0, n_groups, groups_per_batch), desc="merging groups"):
+                g1 = min(g0 + groups_per_batch, n_groups)
+                block = subexposures.dataset[g0 * n_ndrs : g1 * n_ndrs]
+                merged_ndrs.dataset[g0:g1] = (
+                    block.reshape(g1 - g0, n_ndrs, ny, nx).sum(axis=1) / n_ndrs
                 )
-                j += n_ndrs
-                merged_ndrs.output.flush()
         else:
             for chunk in iterate_over_chunks(
                 subexposures.dataset, desc="merging groups"
             ):
                 merged_ndrs.dataset[chunk] = subexposures.dataset[chunk]
+        merged_ndrs.output.flush()
 
         self.set_output(merged_ndrs)

@@ -18,11 +18,11 @@ In the following pages we discuss each step in turn.
     All of these steps operate on cached data. So the result of each step is not a
     new dataset, but the input dataset with its values overwritten.
 
-A recipe, :class:`~exosim.recipes.createNDRs.CreateNDRs`, automates the creation
+A recipe, :class:`~exosim.recipes.create_ndrs.CreateNDRs`, automates the creation
 of the NDRs.
 
 `ExoSim` also has a dedicated plotter,
-:class:`~exosim.plots.ndrsPlotter.NDRsPlotter`, described in :ref:`ndrs plotter`.
+:class:`~exosim.plots.ndrs_plotter.NDRsPlotter`, described in :ref:`ndrs plotter`.
 
 .. toctree::
     :maxdepth: 1

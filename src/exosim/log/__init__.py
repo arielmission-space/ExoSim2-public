@@ -46,6 +46,34 @@ from .structlog_config import (
     with_logger,
 )
 
+
+def level_from_environment() -> int:
+    """
+    Return the log level named by the ``EXOSIM_LOG_LEVEL`` environment variable.
+
+    The variable takes a level name (``DEBUG``, ``TASK``, ``INFO``,
+    ``WARNING``, ``ERROR``, ``CRITICAL``) or its number. When it is unset or
+    names no known level, the level is ``INFO``.
+
+    Returns
+    -------
+    int
+        numeric log level
+
+    Examples
+    --------
+    >>> import os
+    >>> os.environ["EXOSIM_LOG_LEVEL"] = "WARNING"
+    >>> level_from_environment()
+    30
+    """
+    name = os.environ.get("EXOSIM_LOG_LEVEL", "INFO").strip()
+    if name.isdigit():
+        return int(name)
+    level = logging.getLevelName(name.upper())
+    return level if isinstance(level, int) else logging.INFO
+
+
 # Auto-configure structured logging based on environment
 _log_level = os.environ.get("EXOSIM_LOG_LEVEL", "INFO")
 _development = os.environ.get("EXOSIM_DEV_MODE", "true").lower() == "true"

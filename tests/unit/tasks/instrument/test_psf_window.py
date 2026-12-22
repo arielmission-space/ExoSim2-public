@@ -107,3 +107,28 @@ def test_even_focal_plane_gives_an_odd_window_inside_it():
     }
     psf = PopulateFocalPlane.load_psf(parameters, fp, None)
     assert psf.shape[2:] == (59, 59)
+
+
+def test_stored_norm_is_the_energy_of_each_psf(tmp_path):
+    """``psf/norm`` holds the energy of each PSF, one value per time step and
+    wavelength, as :class:`LoadPsf` writes it: not an image summed over time and
+    wavelength."""
+    import h5py
+
+    from exosim.output import SetOutput
+
+    wl = np.array([0.7, 0.9, 1.1]) * u.um
+    fp = _FocalPlane(N_PIX * OSF, N_PIX * OSF, PIX / OSF * u.um, wl)
+    parameters = {
+        "type": "photometer",
+        "Fnum_x": FNUM[0],
+        "Fnum_y": FNUM[1],
+        "psf": {"shape": "Airy"},
+    }
+    path = tmp_path / "psf.h5"
+    with SetOutput(str(path)).use(append=True) as out:
+        psf = PopulateFocalPlane.load_psf(parameters, fp, out)
+    with h5py.File(path, "r") as f:
+        norm = f["psf/norm"][()]
+    assert norm.shape == (1, 3)  # (time, wavelength)
+    np.testing.assert_allclose(norm, psf.sum(axis=(-2, -1)))

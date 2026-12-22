@@ -12,20 +12,21 @@ Now we have everything we need to simulate the instantaneous readout.
 Focal-plane sub-exposures
 =========================
 
-The
-:class:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut`
-task takes care of this. It first calls
-:class:`~exosim.tasks.subexposures.compute_reading_scheme.ComputeReadingScheme`
-(see :ref:`reading_scheme`), and then scales the jitter to the channel focal
-plane with
+Two tasks take care of this. The first one,
+:class:`~exosim.tasks.subexposures.prepare_instantaneous_read_out.PrepareInstantaneousReadOut`,
+gets everything ready: it scales the jitter to the channel focal plane with
 :class:`~exosim.tasks.subexposures.estimate_ch_jitter.EstimateChJitter` (see
-:ref:`ch_jitter`).
+:ref:`ch_jitter`), and computes the reading scheme with
+:class:`~exosim.tasks.subexposures.compute_reading_scheme.ComputeReadingScheme`
+(see :ref:`reading_scheme`). The second one,
+:class:`~exosim.tasks.subexposures.instantaneous_read_out.InstantaneousReadOut`,
+uses the result to read the focal plane and build the sub-exposures.
 
 Preparing the output datacube
 -----------------------------
 
 Then
-:class:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut`
+:class:`~exosim.tasks.subexposures.instantaneous_read_out.InstantaneousReadOut`
 builds the output. It has :math:`counts` units, so it is a
 :class:`~exosim.models.signal.Counts` object. The datacube can grow quickly, so
 it is initialised as a cached :class:`~exosim.models.signal.Signal` (see
@@ -104,21 +105,30 @@ We can do all this with:
 
         import exosim.tasks.subexposures as subexposures
 
-        instantaneousReadOut = subexposures.InstantaneousReadOut()
-        se_out, integration_times = instantaneousReadOut(
+        pointing_jitter = (jitter_spa, jitter_spe, jitter_time)
+
+        prepareInstantaneousReadOut = subexposures.PrepareInstantaneousReadOut()
+        readout_parameters, integration_times = prepareInstantaneousReadOut(
                                 main_parameters=main_parameters,
                                 parameters=payload_parameters['channel'][ch],
                                 focal_plane=focal_plane,
-                                frg_focal_plane=frg_focal_plane,
-                                pointing_jitter=(jitter_spa, jitter_spe),
+                                pointing_jitter=pointing_jitter,
+                                output_file=output_file)
+
+        instantaneousReadOut = subexposures.InstantaneousReadOut()
+        se_out = instantaneousReadOut(
+                                parameters=payload_parameters['channel'][ch],
+                                readout_parameters=readout_parameters,
+                                focal_plane=focal_plane,
+                                pointing_jitter=pointing_jitter,
                                 output_file=output_file)
 
 Here ``main_parameters`` is the main configuration dictionary,
 ``payload_parameters`` is the payload configuration dictionary and ``ch`` is the
-channel name. ``focal_plane`` and ``frg_focal_plane`` are the focal plane and
-the foreground focal plane. ``jitter_spa`` and ``jitter_spe`` are the jitter
-positions in :math:`deg` in the spatial and spectral directions. ``output_file``
-is an output file, as described in :ref:`cached`.
+channel name. ``focal_plane`` is the focal plane of the channel. ``jitter_spa``
+and ``jitter_spe`` are the jitter positions in :math:`deg` in the spatial and
+spectral directions, and ``jitter_time`` is their time grid. ``output_file`` is
+an output file, as described in :ref:`cached`.
 
 .. note::
     Because of the physics of the problem, the total power collected on the
@@ -149,11 +159,11 @@ careful with this number, because an incorrect number of sub-pixels can produce 
 digitisation effect on the photometry.
 
 The magnification is computed by
-:class:`~exosim.tasks.subexposures.prepareInstantaneousReadOut.PrepareInstantaneousReadOut`,
+:class:`~exosim.tasks.subexposures.prepare_instantaneous_read_out.PrepareInstantaneousReadOut`,
 while the resampling itself is done by the
-:func:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut.oversample`
+:func:`~exosim.tasks.subexposures.instantaneous_read_out.InstantaneousReadOut.oversample`
 method of
-:class:`~exosim.tasks.subexposures.instantaneousReadOut.InstantaneousReadOut`,
+:class:`~exosim.tasks.subexposures.instantaneous_read_out.InstantaneousReadOut`,
 which uses :class:`scipy.interpolate.RectBivariateSpline`. If the original
 oversampled focal plane is Nyquist sampled, the signal information is conserved.
 The resampling keeps the centre of each physical pixel fixed. With a base

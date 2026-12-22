@@ -1,11 +1,6 @@
-from copy import deepcopy
-
 import numpy as np
 
-from exosim.output import Output
-from exosim.utils import RunConfig
 from exosim.utils.checks import check_units
-from exosim.utils.iterators import iterate_over_chunks
 
 from .add_read_noise import AddNormalReadNoise
 
@@ -17,15 +12,33 @@ class AddReadNoiseMapNumpy(AddNormalReadNoise):
 
     A different realisations of the same distribution is added to each pixel of each sub-exposure.
     If an output group is provided, it saves all the random seeds used.
+    The noise is added by :class:`~exosim.tasks.detector.add_read_noise.AddNormalReadNoise`;
+    this class only reads the map.
 
     """
 
-    def execute(self):
-        self.info("adding read noise")
-        subexposures = self.get_task_param("subexposures")
-        parameters = self.get_task_param("parameters")
-        output = self.get_task_param("output")
+    def read_noise_sigma(self, parameters, subexposures):
+        """
+        Map of the standard deviation of the read noise, in counts.
 
+        Parameters
+        ----------
+        parameters: dict
+            channel parameters dictionary, with ``read_noise_filename`` under
+            ``detector``
+        subexposures: :class:`~exosim.models.signal.Counts`
+            sub-exposures cached signal
+
+        Returns
+        -------
+        :class:`~numpy.ndarray`
+            one sigma per pixel, in counts
+
+        Raises
+        ------
+        OSError
+            if the map does not have the shape of a sub-exposure
+        """
         read_noise_file = parameters["detector"]["read_noise_filename"]
         read_noise_sigma = np.load(read_noise_file)
         read_noise_sigma = check_units(read_noise_sigma, "ct", force=True)
@@ -35,20 +48,4 @@ class AddReadNoiseMapNumpy(AddNormalReadNoise):
                 f"wrong shape: expected {subexposures.dataset[0].shape} but got {read_noise_sigma.shape}"
             )
             raise OSError("Map dimensions do not match signal shape")
-
-        random_seeds = []
-
-        for chunk in iterate_over_chunks(
-            subexposures.dataset, desc="adding read noise"
-        ):
-            data = deepcopy(subexposures.dataset[chunk])
-            subexposures.dataset[chunk] = data + RunConfig.random_generator.normal(
-                0, read_noise_sigma, data.shape
-            ).astype(np.float64)
-            subexposures.output.flush()
-            random_seeds.append(RunConfig.random_seed)
-
-        if output and issubclass(output.__class__, Output):
-            out_grp = output.create_group("read noise")
-            out_grp.write_list("random_seed", random_seeds)
-            out_grp.write_array("chunks_index", np.arange(len(random_seeds)))
+        return read_noise_sigma.value

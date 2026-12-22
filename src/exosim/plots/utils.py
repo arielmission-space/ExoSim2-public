@@ -124,6 +124,11 @@ def find_channels_position(input_file: str) -> str:
     -------
     str
         The path to the channels in the HDF5 file.
+
+    Raises
+    ------
+    ValueError
+        If the file has neither ``channels`` nor ``targets`` at its root.
     """
     with h5py.File(input_file, "r") as f:
         if "channels" in f:
@@ -131,5 +136,7 @@ def find_channels_position(input_file: str) -> str:
         elif "targets" in f:
             targets = list(f["targets"].keys())
             channels_path = f"targets/{targets[0]}/channels"
+        else:
+            raise ValueError(f"no channels or targets found in {input_file}")
 
     return channels_path

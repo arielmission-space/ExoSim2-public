@@ -282,15 +282,8 @@ ignore-words-list = "astroid"
 # ============================================================================
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-addopts = [
-    "--cov=src/exosim",
-    "--cov-report=html",
-    "--cov-report=term-missing",
-    "--cov-report=xml",
-    "--cov-config=pyproject.toml",
-    "--basetemp=/tmp/pytest-temp",
-]
-testpaths = ["tests", "test_suite"]
+addopts = []
+testpaths = ["tests"]
 python_files = ["test_*.py", "*_test.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]

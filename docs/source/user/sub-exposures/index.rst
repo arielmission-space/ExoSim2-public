@@ -76,7 +76,7 @@ area collected in a different sub-exposure.
     :width: 600
     :align: center
 
-A recipe, :class:`~exosim.recipes.createSubExposures.CreateSubExposures`,
+A recipe, :class:`~exosim.recipes.create_sub_exposures.CreateSubExposures`,
 automates the creation of the sub-exposures. In this section we go through the
 steps it follows.
 
@@ -96,5 +96,5 @@ The whole flow is summarised here:
     :align: center
 
 `ExoSim` also has a dedicated plotter,
-:class:`~exosim.plots.subExposuresPlotter.SubExposuresPlotter`, described in
+:class:`~exosim.plots.sub_exposures_plotter.SubExposuresPlotter`, described in
 :ref:`sub-exposures plotter`.

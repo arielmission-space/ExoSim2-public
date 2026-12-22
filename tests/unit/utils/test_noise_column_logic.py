@@ -92,14 +92,14 @@ class TestComputeNoiseColumnLogic(unittest.TestCase):
         """Test bad pixel detection in noise calculations."""
         # Create column with some bad pixels
         n_pixels = 100
-        normal_noise = np.random.normal(0, 10, n_pixels)
+        normal_noise = np.random.default_rng(42).normal(0, 10, n_pixels)
 
-        # Add some bad pixels
+        # Add some bad pixels, well beyond the 5-sigma threshold below. A random
+        # N(0, 100) offset fell below it in about 38% of draws, and the test
+        # failed about once in three runs.
         bad_indices = [25, 50, 75]
         noisy_column = normal_noise.copy()
-        noisy_column[bad_indices] += np.random.normal(
-            0, 100, len(bad_indices)
-        )  # Much higher noise
+        noisy_column[bad_indices] += [120.0, -150.0, 200.0]
 
         # Test outlier detection using MAD (Median Absolute Deviation)
         median_val = np.median(noisy_column)
@@ -115,7 +115,9 @@ class TestComputeNoiseColumnLogic(unittest.TestCase):
         detection_rate = len(set(detected_bad_pixels) & set(bad_indices)) / len(
             bad_indices
         )
-        assert detection_rate >= 0.5  # At least 50% detection
+        assert detection_rate == 1.0
+        # and no good pixel is taken for a bad one
+        assert set(detected_bad_pixels) == set(bad_indices)
 
     def test_noise_frequency_analysis(self):
         """Test frequency domain analysis of noise."""

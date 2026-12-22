@@ -6,7 +6,7 @@ Total noise
 
 The total relative noise is estimated for a :math:`1 \, hr` observation, so it
 has units of :math:`\sqrt{hr}`. The task in charge of it is
-:class:`~exosim.tasks.radiometric.computeTotalNoise.ComputeTotalNoise`.
+:class:`~exosim.tasks.radiometric.compute_total_noise.ComputeTotalNoise`.
 
 The task starts from an empty array of variances :math:`Var_{1 \, hr}(\lambda)`.
 Then it looks for the noise sources in the columns of the radiometric table, and

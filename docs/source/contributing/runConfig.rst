@@ -57,8 +57,22 @@ Set the initial random seed with:
 
     RunConfig.random_seed = N
 
-where ``N`` is the seed. By default the seed is ``None``, so each simulation is
-unique.
+where ``N`` is the seed. The seed can also come from the main configuration
+file:
+
+.. code-block:: xml
+
+    <random_seed> 1 </random_seed>
+
+Each recipe reads it when it starts, so the same file gives the same random
+draws. When more than one seed is given, this order decides which one is used:
+
+#. a seed set explicitly, with ``RunConfig.random_seed = N`` or with the
+   ``--seed`` option of the command line. Once set, it stays in charge for the
+   rest of the session;
+#. the ``random_seed`` of the main configuration file;
+#. a random seed drawn when `ExoSim` is imported, so each simulation without a
+   seed is unique.
 
 `ExoSim` also provides a default random generator
 (:class:`numpy.random.Generator`), already initialised with the current seed:

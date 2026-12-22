@@ -10,6 +10,49 @@ from exosim.utils.klass_factory import find_task
 from exosim.utils.psf import create_psf
 
 
+def explicit_psf_window(psf_options):
+    """
+    The PSF window given in the configuration, if any.
+
+    The analytic PSF window can be set with ``size_x`` (spectral) and
+    ``size_y`` (spatial), in focal-plane sub-pixels. The two go together: one
+    without the other is refused, instead of failing later on the missing key.
+
+    Parameters
+    ----------
+    psf_options : dict
+        The ``psf`` section of the channel description.
+
+    Returns
+    -------
+    list of int or None
+        ``[size_y, size_x]``, in the order of the focal-plane axes (spatial,
+        spectral), or ``None`` when neither is given.
+
+    Raises
+    ------
+    ValueError
+        If only one of ``size_x`` and ``size_y`` is given.
+
+    Examples
+    --------
+    >>> explicit_psf_window(
+    ...     {"shape": "Airy", "size_x": 9, "size_y": 7}
+    ... )
+    [7, 9]
+    >>> explicit_psf_window({"shape": "Airy"}) is None
+    True
+    """
+    given = [k for k in ("size_x", "size_y") if k in psf_options]
+    if not given:
+        return None
+    if len(given) == 1:
+        raise ValueError(
+            f"the PSF window needs both size_x and size_y: only {given[0]} is given"
+        )
+    return [psf_options["size_y"], psf_options["size_x"]]
+
+
 class PopulateFocalPlane(Task):
     """
     It populates the empty focal plane with monocromatic PSFs.
@@ -81,7 +124,6 @@ class PopulateFocalPlane(Task):
                 )
 
             focal_plane.data_units = sources[source].data_units
-        # focal_plane.data.astype(np.float64)
 
         self.set_output([focal_plane, psf])
 
@@ -125,9 +167,10 @@ class PopulateFocalPlane(Task):
             psf_options = parameters["psf"]
             nzero = psf_options.get("nzero", 4)
             focal_plane_shape = focal_plane.data[0].shape
-            if "size_x" in psf_options or "size_y" in psf_options:
+            window = explicit_psf_window(psf_options)
+            if window is not None:
                 # explicit window, in sub-pixels: respected as given
-                array_size = [psf_options["size_y"], psf_options["size_x"]]
+                array_size = window
             elif "nzero" in psf_options:
                 # explicit number of rings: the window is set by nzero
                 array_size = None
@@ -171,7 +214,9 @@ class PopulateFocalPlane(Task):
                 except ValueError as e:
                     if "name already exists" not in str(e):
                         raise e
-                norms = psf.sum(axis=0).sum(axis=0)
+                # energy of each PSF, one value per time step and wavelength,
+                # as LoadPsf writes it
+                norms = psf.sum(axis=(-2, -1))
                 try:
                     output_group.write_array("norm", norms)
                 except ValueError as e:
@@ -195,7 +240,7 @@ class PopulateFocalPlane(Task):
         return psf
 
 
-@jit(nopython=True)
+@jit(nopython=True, cache=True)
 def populate(
     i0: np.array,
     j0: np.array,

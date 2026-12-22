@@ -1,7 +1,6 @@
-from collections import OrderedDict
-
 import exosim.tasks.load as load
 from exosim.log import Logger
+from exosim.utils.channels import channels_by_name
 
 
 class ExoSimTool(Logger):
@@ -28,21 +27,11 @@ class ExoSimTool(Logger):
         elif isinstance(options_file, dict):
             self.options = options_file
 
-        self.ch_param = {}
-        if isinstance(self.options["channel"], OrderedDict):
-            for key, value in self.options["channel"].items():
-                self.ch_param[key] = value
-        else:
-            self.ch_param[self.options["channel"]["value"]] = self.options["channel"]
+        self.ch_param = dict(channels_by_name(self.options["channel"]))
 
         self.results = {}
 
     @property
     def ch_list(self) -> list[str]:
         """list of channel names"""
-        if isinstance(self.options["channel"], OrderedDict):
-            ch_list = list(self.options["channel"])
-            ch_list.sort()
-        else:
-            ch_list = [self.options["channel"]["value"]]
-        return ch_list
+        return sorted(channels_by_name(self.options["channel"]))

@@ -36,7 +36,7 @@ Then, still in the main configuration file, we describe the jitter under the
 The first key to set is `jitter_task`, which selects the jitter
 :class:`~exosim.tasks.task.Task` (see :ref:`Custom Tasks` to customise tasks).
 The default is
-:class:`~exosim.tasks.subexposures.estimatePointingJitter.EstimatePointingJitter`.
+:class:`~exosim.tasks.subexposures.estimate_pointing_jitter.EstimatePointingJitter`.
 It builds a random jitter in the spectral and spatial directions, in :math:`deg`,
 from the input standard deviations:
 

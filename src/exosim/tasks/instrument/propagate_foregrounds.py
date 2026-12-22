@@ -40,13 +40,6 @@ class PropagateForegrounds(Task):
         parameters = self.get_task_param("parameters")
         responsivity = self.get_task_param("responsivity")
 
-        # for rad in [k for k in light_path.keys() if 'radiance' in k]:
-        #     computeSolidAngle = ComputeSolidAngle()
-        #     solid_angle = computeSolidAngle(parameters=parameters,
-        #                                     other_parameters=light_path[
-        #                                         rad].metadata)
-        #     light_path[rad] *= solid_angle * responsivity
-        #     light_path[rad].to(u.ct / u.s / u.um)
         computeSolidAngle = ComputeSolidAngle()
         Parallel(n_jobs=RunConfig.n_job, require="sharedmem")(
             delayed(self._computation_model)(

@@ -363,3 +363,30 @@ class TestFetchAcesMocked:
             pytest.raises(ConnectionError, match="no network"),
         ):
             ds._fetch_aces(5000, 4.5, 0.0)
+
+
+class TestSortAndDropDuplicates:
+    def test_the_last_sample_is_kept(self):
+        wl, flux = ds._sort_and_drop_duplicates([1, 2, 3] * u.um, [10, 20, 30] * u.Jy)
+        assert wl.to_value(u.um).tolist() == [1, 2, 3]
+        assert flux.to_value(u.Jy).tolist() == [10, 20, 30]
+
+    def test_unsorted_input_with_duplicates_apart(self):
+        wl, flux = ds._sort_and_drop_duplicates(
+            [2, 3, 1, 2] * u.um, [20, 30, 10, 21] * u.Jy
+        )
+        assert wl.to_value(u.um).tolist() == [1, 2, 3]
+        assert flux.to_value(u.Jy).tolist() == [10, 21, 30]
+
+    def test_downloaded_spectrum_keeps_its_last_wavelength(self):
+        wl = np.array([1.0, 2.0, 3.0]) * u.um
+        flux = np.ones(3) * u.W / u.m**2 / u.um
+        with patch.object(ds, "_fetch_aces", return_value=(wl, flux, {})):
+            sed = ds.DownloadSed()(
+                R=1 * u.R_sun,
+                D=1 * u.pc,
+                T=5000 * u.K,
+                logg=4.5,
+                model_name="phoenix-aces",
+            )
+        assert sed.spectral.tolist() == [1.0, 2.0, 3.0]

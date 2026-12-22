@@ -639,3 +639,67 @@ class TestEllipticalApertureSize:
         np.testing.assert_allclose(size, np.pi * a * b)
         for ai, bi, si in zip(a, b, size, strict=True):
             assert si == pytest.approx(EllipticalAperture((32, 16), ai, bi).area)
+
+
+class TestApertureCentres:
+    """Where the apertures are, in the photutils convention: pixel i covers
+    i - 0.5 to i + 0.5, so an array of n pixels covers -0.5 to n - 0.5."""
+
+    @staticmethod
+    def _table():
+        table = QTable()
+        table["wavelength"] = [1.0] * u.um
+        table["left_bin_edge"] = [0.95] * u.um
+        table["right_bin_edge"] = [1.05] * u.um
+        return table
+
+    @pytest.mark.parametrize("shape", [(5, 7), (6, 8)])
+    @pytest.mark.parametrize(
+        "description",
+        [{"auto_mode": "full"}, {"spectral_mode": "row", "spatial_mode": "column"}],
+    )
+    def test_whole_array_modes_sum_every_pixel(self, shape, description):
+        focal_plane = np.ones(shape)
+        table = self._table()
+        result = EstimateApertures()(
+            table=table,
+            focal_plane=focal_plane,
+            description=description,
+            wl_grid=np.linspace(0.9, 1.1, shape[1]),
+        )
+        signal = AperturePhotometry()(
+            table=hstack((table, result)), focal_plane=focal_plane * u.ct / u.s
+        )
+        assert signal[0].value == pytest.approx(focal_plane.size, rel=1e-9)
+
+    @pytest.mark.parametrize("mode", ["rectangular", "elliptical"])
+    def test_psf_modes_centred_on_the_psf_pixel(self, mode):
+        # the focal plane puts the PSF on the pixel n // 2 of each axis
+        # (exosim.utils.focal_plane_locations), also when n is odd
+        y, x = np.mgrid[0:33, 0:45]
+        focal_plane = np.exp(-((x - 22) ** 2) / 18.0 - (y - 16) ** 2 / 18.0)
+        table = self._table()
+        result = EstimateApertures()(
+            table=table,
+            focal_plane=focal_plane,
+            description={"auto_mode": mode, "EnE": 0.91},
+            wl_grid=np.linspace(0.9, 1.1, 45),
+        )
+        assert result["spectral_center"][0] == 22
+        assert result["spatial_center"][0] == 16
+        signal = AperturePhotometry()(
+            table=hstack((table, result)), focal_plane=focal_plane * u.ct / u.s
+        )
+        assert signal[0].value / focal_plane.sum() == pytest.approx(0.91, abs=1e-3)
+
+    def test_bin_mode_centred_on_the_psf_row(self):
+        y, x = np.mgrid[0:33, 0:45]
+        focal_plane = np.exp(-((y - 16) ** 2) / 18.0) * np.ones_like(x)
+        table = self._table()
+        result = EstimateApertures()(
+            table=table,
+            focal_plane=focal_plane,
+            description={"auto_mode": "bin", "EnE": 0.91},
+            wl_grid=np.linspace(0.9, 1.1, 45),
+        )
+        assert result["spatial_center"][0] == 16

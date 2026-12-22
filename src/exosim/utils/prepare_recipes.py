@@ -64,3 +64,59 @@ def clean_config_files(logger=None):
     """
     RunConfig.config_file_list = []
     logger.debug(f"Configuration files list cleaned: {RunConfig.config_file_list}")
+
+
+def start_recipe(recipe, art, options_file, output_file=None, copy_inputs=True):
+    """
+    The steps every recipe takes before it starts: the banner, the run settings
+    in the log, the configuration and its random seed.
+
+    It prints ``art``, logs the :class:`~exosim.utils.run_config.RunConfig`
+    settings, announces the start, empties the list of configuration files, loads
+    the configuration, applies its ``random_seed`` (see
+    :meth:`~exosim.utils.run_config.RunConfig.apply_config_seed`) and, if
+    ``copy_inputs`` is True and there is an output file, copies the configuration
+    files next to it.
+
+    Parameters
+    ----------
+    recipe: :class:`~exosim.log.Logger`
+        the recipe, which gives ``graphics`` and ``announce``
+    art: str
+        ASCII art printed at the start
+    options_file: str or dict
+        configuration file, or the configuration already loaded
+    output_file: str, optional
+        output file of the recipe; its folder receives the configuration files
+    copy_inputs: bool, optional
+        whether to copy the configuration files next to the output (default True)
+
+    Returns
+    -------
+    dict
+        main configuration
+    dict
+        payload configuration
+
+    Raises
+    ------
+    ValueError, TypeError
+        if ``options_file`` is None or not a str or a dict (see :func:`load_options`)
+
+    Examples
+    --------
+    In the ``__init__`` of a recipe:
+
+    >>> self.mainConfig, self.payloadConfig = start_recipe(
+    ...     self, astronomer1, options_file, output_file
+    ... )
+    """
+    recipe.graphics(art)
+    RunConfig.stats()
+    recipe.announce("started")
+    clean_config_files()
+    main_config, payload_config = load_options(options_file)
+    RunConfig.apply_config_seed(main_config.get("random_seed"))
+    if copy_inputs and output_file is not None:
+        copy_input_files(os.path.dirname(os.path.abspath(output_file)))
+    return main_config, payload_config

@@ -10,6 +10,7 @@ import contextlib
 from unittest.mock import MagicMock, patch
 
 import astropy.units as u
+import numpy as np
 import pytest
 
 from exosim.log import Logger
@@ -36,10 +37,10 @@ class TestCreateFocalPlaneUnit:
         assert CreateFocalPlane.__doc__ is not None
 
     @patch("exosim.recipes.create_focal_plane.SetOutput")
-    @patch("exosim.recipes.create_focal_plane.load_options")
-    @patch("exosim.recipes.create_focal_plane.clean_config_files")
-    @patch("exosim.recipes.create_focal_plane.copy_input_files")
-    @patch("exosim.recipes.create_focal_plane.RunConfig")
+    @patch("exosim.utils.prepare_recipes.load_options")
+    @patch("exosim.utils.prepare_recipes.clean_config_files")
+    @patch("exosim.utils.prepare_recipes.copy_input_files")
+    @patch("exosim.utils.prepare_recipes.RunConfig")
     def test_initialization_with_string_config(
         self,
         mock_run_config,
@@ -69,10 +70,10 @@ class TestCreateFocalPlaneUnit:
         mock_clean_config.assert_called_once()
 
     @patch("exosim.recipes.create_focal_plane.SetOutput")
-    @patch("exosim.recipes.create_focal_plane.load_options")
-    @patch("exosim.recipes.create_focal_plane.clean_config_files")
-    @patch("exosim.recipes.create_focal_plane.copy_input_files")
-    @patch("exosim.recipes.create_focal_plane.RunConfig")
+    @patch("exosim.utils.prepare_recipes.load_options")
+    @patch("exosim.utils.prepare_recipes.clean_config_files")
+    @patch("exosim.utils.prepare_recipes.copy_input_files")
+    @patch("exosim.utils.prepare_recipes.RunConfig")
     def test_initialization_with_dict_config(
         self,
         mock_run_config,
@@ -132,6 +133,20 @@ class TestCreateFocalPlaneUnit:
         with pytest.raises(TypeError):
             CreateFocalPlane("config_only.xml")  # Missing output file
 
+    @pytest.mark.parametrize(
+        "channels", [None, {}, {"ch1": {}}], ids=["missing", "empty", "no-value"]
+    )
+    def test_wl_grid_fallback_defaults_with_unreadable_channels(self, channels):
+        # the passband is only a guess: channels that cannot be read by name
+        # leave the default grid instead of stopping here
+        cfp = CreateFocalPlane.__new__(CreateFocalPlane)
+        Logger.__init__(cfp)
+        cfp.mainConfig = {}
+        cfp.payloadConfig = {} if channels is None else {"channel": channels}
+        cfp._initialize_grids_and_pointing()
+        assert cfp.wl_grid.min() < 1.1 * u.um
+        assert cfp.wl_grid.max() > 1.9 * u.um
+
 
 class TestCreateSubExposuresUnit:
     """Unit tests for CreateSubExposures recipe."""
@@ -152,10 +167,10 @@ class TestCreateSubExposuresUnit:
 
     @patch("exosim.recipes.create_sub_exposures.h5py.File")
     @patch("exosim.recipes.create_sub_exposures.SetOutput")
-    @patch("exosim.recipes.create_sub_exposures.load_options")
-    @patch("exosim.recipes.create_sub_exposures.clean_config_files")
-    @patch("exosim.recipes.create_sub_exposures.copy_input_files")
-    @patch("exosim.recipes.create_sub_exposures.RunConfig")
+    @patch("exosim.utils.prepare_recipes.load_options")
+    @patch("exosim.utils.prepare_recipes.clean_config_files")
+    @patch("exosim.utils.prepare_recipes.copy_input_files")
+    @patch("exosim.utils.prepare_recipes.RunConfig")
     def test_channel_processing_setup(
         self,
         mock_run_config,
@@ -218,9 +233,9 @@ class TestRadiometricModelUnit:
         assert len(RadiometricModel.__doc__.strip()) > 0
 
     @patch("exosim.recipes.radiometric_model.SetOutput")
-    @patch("exosim.recipes.radiometric_model.load_options")
-    @patch("exosim.recipes.radiometric_model.clean_config_files")
-    @patch("exosim.recipes.radiometric_model.RunConfig")
+    @patch("exosim.utils.prepare_recipes.load_options")
+    @patch("exosim.utils.prepare_recipes.clean_config_files")
+    @patch("exosim.utils.prepare_recipes.RunConfig")
     @patch("os.path.isfile")
     def test_initialization(
         self,
@@ -278,10 +293,10 @@ class TestCreateNDRsUnit:
 
     @patch("exosim.recipes.create_ndrs.h5py.File")
     @patch("exosim.recipes.create_ndrs.SetOutput")
-    @patch("exosim.recipes.create_ndrs.load_options")
-    @patch("exosim.recipes.create_ndrs.clean_config_files")
-    @patch("exosim.recipes.create_ndrs.copy_input_files")
-    @patch("exosim.recipes.create_ndrs.RunConfig")
+    @patch("exosim.utils.prepare_recipes.load_options")
+    @patch("exosim.utils.prepare_recipes.clean_config_files")
+    @patch("exosim.utils.prepare_recipes.copy_input_files")
+    @patch("exosim.utils.prepare_recipes.RunConfig")
     def test_basic_initialization(
         self,
         mock_run_config,
@@ -498,3 +513,78 @@ class TestSpecificRecipeMethods:
             assert hasattr(RadiometricModel, method), (
                 f"RadiometricModel missing compute method: {method}"
             )
+
+
+class TestComputeSignals:
+    """compute_source_signals and compute_foreground_signals share one method:
+    each reads its own focal plane and names its own columns."""
+
+    @staticmethod
+    def _model(tmp_path):
+        import contextlib
+
+        import astropy.units as u
+        from astropy.table import QTable
+
+        from exosim.tasks.radiometric import ComputeSignalsChannel
+
+        class SumPlane(ComputeSignalsChannel):
+            # the signal is the sum of the focal plane, the same for every bin;
+            # the total (with the whole-array sizes) is ten times it
+            def execute(self):
+                table = self.get_task_param("table")
+                value = float(np.sum(self.get_task_param("focal_plane")))
+                factor = 10 if "spatial_size" in table.colnames else 1
+                self.set_output(np.full(len(table), factor * value))
+
+        class FakeOutput:
+            def __init__(self):
+                self.planes = {
+                    "channels": {
+                        "A": {"focal_plane": np.ones(2), "frg_focal_plane": np.ones(3)},
+                        "B": {"focal_plane": np.ones(4), "frg_focal_plane": np.ones(5)},
+                    }
+                }
+
+            @contextlib.contextmanager
+            def open(self):
+                yield self.planes
+
+        model = RadiometricModel.__new__(RadiometricModel)
+        model.set_log_name()
+        model.output = FakeOutput()
+        ch = {
+            "radiometric": {"signal_task": SumPlane},
+            "type": "spectrometer",
+            "detector": {"spatial_pix": 8},
+        }
+        from collections import OrderedDict
+
+        model.payloadConfig = {
+            "channel": OrderedDict(
+                [("A", {**ch, "value": "A"}), ("B", {**ch, "value": "B"})]
+            )
+        }
+        model.table = QTable(
+            {"ch_name": ["A", "A", "B"], "wavelength": [1.0, 1.1, 2.0] * u.um}
+        )
+        return model
+
+    def test_source_signals(self, tmp_path):
+        model = self._model(tmp_path)
+        out = model.compute_source_signals()
+        assert out.colnames == [
+            "ch_name",
+            "wavelength",
+            "source_total_signal",
+            "source_signal_in_aperture",
+        ]
+        np.testing.assert_array_equal(out["source_signal_in_aperture"], [2, 2, 4])
+        np.testing.assert_array_equal(out["source_total_signal"], [20, 20, 40])
+
+    def test_foreground_signals(self, tmp_path):
+        model = self._model(tmp_path)
+        out = model.compute_foreground_signals()
+        np.testing.assert_array_equal(out["foreground_signal_in_aperture"], [3, 3, 5])
+        np.testing.assert_array_equal(out["foreground_total_signal"], [30, 30, 50])
+        assert "source_signal_in_aperture" not in model.table.colnames

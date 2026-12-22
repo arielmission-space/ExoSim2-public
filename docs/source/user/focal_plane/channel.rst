@@ -28,7 +28,7 @@ As mentioned in :ref:`channel optical path`, initialise
 
 .. code-block:: python
 
-    from exosim.models import Channel
+    from exosim.models.channel import Channel
 
     with output.use(append=True, cache=True) as out:
 

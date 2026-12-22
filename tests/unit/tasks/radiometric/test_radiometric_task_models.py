@@ -122,15 +122,31 @@ class TestComputeObservationEfficiency:
         assert eff == 1.0
         warn.assert_called_once()
 
-    def test_execute_rejects_non_float_output(self):
+    @pytest.mark.parametrize(
+        "bad_output",
+        [np.array([1.0, 1.0]), "1.0", np.array([[1.0]]), np.array([1])],
+        ids=["wrong-length", "text", "2d", "integers"],
+    )
+    def test_execute_rejects_non_float_output(self, bad_output):
         task = ComputeObservationEfficiency()
-        task.model = lambda *a, **k: np.array([1.0, 1.0])
+        task.model = lambda *a, **k: bad_output
         with pytest.raises(TypeError, match="wrong output format"):
             task(
                 radiometric_table=QTable({"ch_name": ["a"]}),
                 description={},
                 channel_name=None,
             )
+
+    def test_execute_accepts_one_value_per_bin(self):
+        # the dead-time task gives one efficiency per bin of the channel
+        task = ComputeObservationEfficiency()
+        task.model = lambda *a, **k: np.array([0.5, 0.25])
+        out = task(
+            radiometric_table=QTable({"ch_name": ["a", "b", "b"]}),
+            description={},
+            channel_name="b",
+        )
+        np.testing.assert_array_equal(out, [0.5, 0.25])
 
 
 class TestComputeTotalNoise:

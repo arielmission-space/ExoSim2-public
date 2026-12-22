@@ -1,11 +1,12 @@
-import logging
-
 import numpy as np
 from scipy.interpolate import interp1d
 
+from exosim.log.structlog_config import ExoSimLogger
 from exosim.models.signal import Signal
 
-logger = logging.getLogger(__name__)
+# the ExoSim logger: the standard one reaches neither the log file nor, below
+# WARNING, the terminal
+logger = ExoSimLogger(__name__)
 
 
 def _oversampling(focal_plane: Signal) -> int:
@@ -26,8 +27,9 @@ def _centre_subpixel(shape: int, osf: int) -> int:
     number of physical pixels. Placing the PSF centre on the centre sub-pixel of
     a fixed physical pixel makes the physical source position independent of
     ``osf``. Pixel ``N // 2`` is the one the apertures are centred on
-    (``shape / 2`` in the :mod:`photutils` convention, where the centre of pixel
-    ``i`` is at ``i``), for photometers and spectrometers alike.
+    (:func:`~exosim.utils.aperture.psf_centre`; in the :mod:`photutils`
+    convention the centre of pixel ``i`` is at ``i``), for photometers and
+    spectrometers alike.
     """
     n_pix = shape // osf
     return osf * (n_pix // 2) + osf // 2

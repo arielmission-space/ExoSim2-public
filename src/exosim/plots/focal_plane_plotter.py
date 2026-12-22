@@ -262,7 +262,9 @@ class FocalPlanePlotter(log.Logger):
         tick_list, patches = [], []
         for k, channel_name in enumerate(channels):
             with h5py.File(self.input, "r") as f:
-                file_path = os.path.join("channels", channel_name)
+                file_path = os.path.join(
+                    find_channels_position(self.input), channel_name
+                )
                 file_path = os.path.join(file_path, "focal_plane/metadata")
                 wl_min = f[os.path.join(file_path, "wl_min/value")][()]
                 wl_max = f[os.path.join(file_path, "wl_max/value")][()]
@@ -276,24 +278,13 @@ class FocalPlanePlotter(log.Logger):
                         norm(k),
                     ),
                 )
-                ax.axvspan(
-                    wl_min,
-                    wl_max,
-                    alpha=0.3,
-                    zorder=0,
-                    color=cmap_band(
-                        norm(k),
-                    ),
-                )
-                #            wl_maxs += [wl_max]
                 tick_list.append(wl_min)
                 tick_list.append(wl_max)
                 patches += [
                     mpatches.Patch(
-                        color=cmap_band(norm(k)), alpha=0.1, label=channel_name
+                        color=cmap_band(norm(k)), alpha=0.3, label=channel_name
                     )
                 ]
-            #       tick_list.append(max(wl_maxs))
         ax.set_xscale(scale)
         if channel_edges:
             ax.set_xticks(tick_list)
@@ -321,9 +312,9 @@ class FocalPlanePlotter(log.Logger):
         scale: str
             x axes scale. Default is `log`.
         channel_edges: bool
-            if ``True`` the x axes ticks are placed at the channel edges. Default is ``True``.
+            if ``True`` the x axes ticks are placed at the channel edges. Default is ``False``.
         ch_lengend: bool
-            if ``True`` add a legend for the channels color. Default is ``True``.
+            if ``True`` add a legend for the channels color. Default is ``False``.
         efficiency: str
             what efficiency to plot. Options are "optical efficiency", "responsivity", "quantum efficiency", "photon conversion efficiency" and "all". Default is "all".
         Returns
@@ -515,16 +506,6 @@ class FocalPlanePlotter(log.Logger):
                             zorder=0,
                         )
 
-                # locmaj = matplotlib.ticker.LogLocator(base=10, numticks=12)
-                # ax.yaxis.set_major_locator(locmaj)
-                # locmin = matplotlib.ticker.LogLocator(base=10.0,
-                #                                       subs=(0.2, 0.4, 0.6, 0.8),
-                #                                       numticks=12)
-                # ax.yaxis.set_minor_locator(locmin)
-                # ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-                # ax.grid(axis='y', which='minor', alpha=0.3)
-                # ax.grid(axis='y', which='major', alpha=0.5)
-                # #        ax.legend(bbox_to_anchor=(1, 1))
                 ax1.set_title("Efficiency")
                 ax1.set_xlabel(r"Wavelength [$\mu m$]")
                 ax1.set_ylabel("Efficiency")
@@ -577,10 +558,6 @@ class FocalPlanePlotter(log.Logger):
                 plt.subplots_adjust(
                     top=0.92,
                     bottom=0.15,
-                    # hspace=0.2,
-                    # wspace=0.2,
-                    # right=0.9,
-                    # left=0.1,
                 )
 
         self.fig = fig

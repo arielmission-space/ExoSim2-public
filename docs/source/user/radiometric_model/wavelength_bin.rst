@@ -6,13 +6,13 @@ Wavelength binning
 
 The first step builds the starting radiometric table, with the spectral bins and
 their edges. By default this is done for each channel by
-:class:`~exosim.tasks.radiometric.estimateSpectralBinning.EstimateSpectralBinning`.
+:class:`~exosim.tasks.radiometric.estimate_spectral_binning.EstimateSpectralBinning`.
 The user can also name a custom :class:`~exosim.tasks.task.Task` in the channel
 description, as described below.
 
 Inside :class:`~exosim.recipes.radiometric_model.RadiometricModel` this task is
 handled by
-:func:`~exosim.recipes.radiometric_model.RadiometricModel.create_table`. To use
+:func:`~exosim.tasks.radiometric.utils.create_table.create_table`. To use
 the default task in a script, on a channel parsed into a dictionary, it is
 enough to do:
 
@@ -27,7 +27,7 @@ enough to do:
 .. caution::
     If the `spectral_binning_task` keyword is missing from the channel
     description, the default
-    :class:`~exosim.tasks.radiometric.estimateSpectralBinning.EstimateSpectralBinning`
+    :class:`~exosim.tasks.radiometric.estimate_spectral_binning.EstimateSpectralBinning`
     task is used. See :ref:`Custom Tasks` to learn how to develop a custom
     :class:`~exosim.tasks.task.Task`.
 
@@ -45,7 +45,7 @@ left_bin_edge           left edge of the spectral bin
 right_bin_edge          right edge of the spectral bin
 ====================    ====================================================
 
-:class:`~exosim.tasks.radiometric.estimateSpectralBinning.EstimateSpectralBinning`
+:class:`~exosim.tasks.radiometric.estimate_spectral_binning.EstimateSpectralBinning`
 offers several ways to estimate the spectral binning, and the channel description
 decides which one is used.
 

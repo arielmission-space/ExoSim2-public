@@ -1,7 +1,48 @@
+from functools import lru_cache
+
 import astropy.units as u
 import numpy as np
 
 from exosim.log.structlog_config import debug_enabled
+
+_PER_HERTZ = 1 / u.Hz
+_PER_SECOND = 1 / u.s
+
+
+@lru_cache(maxsize=1024)
+def _simpler_unit(unit):
+    """
+    Plain unit to use in place of ``1/Hz``, ``1/s`` or an empty unit.
+
+    The answer is remembered for each unit: comparing two units that cannot be
+    converted raises and catches an exception inside astropy, and
+    :func:`check_units` is called thousands of times with the same few units.
+
+    Parameters
+    ----------
+    unit: :class:`~astropy.units.UnitBase` or str
+        unit of the input
+
+    Returns
+    -------
+    :class:`~astropy.units.UnitBase` or None
+        ``s`` for ``1/Hz``, ``Hz`` for ``1/s``, dimensionless for an empty
+        unit, and ``None`` when the unit can be used as it is
+
+    Examples
+    --------
+    >>> _simpler_unit(1 / u.Hz)
+    Unit("s")
+    >>> _simpler_unit(u.um) is None
+    True
+    """
+    if unit == _PER_HERTZ:
+        return u.s
+    if unit == _PER_SECOND:
+        return u.Hz
+    if not unit:
+        return u.dimensionless_unscaled
+    return None
 
 
 def check_units(input_data, desired_units, calling_class=None, force=False):
@@ -90,13 +131,9 @@ def check_units(input_data, desired_units, calling_class=None, force=False):
     if not hasattr(input_data, "unit") or input_data.unit is None:
         input_data = _has_no_unit(input_data, desired_units, force)
     else:
-        input_unit = input_data.unit
-        if input_unit == 1 / u.Hz:
-            input_unit = u.s
-        if input_unit == 1 / u.s:
-            input_unit = u.Hz
-        if not input_unit:
-            input_unit = u.Unit("")
+        input_unit = _simpler_unit(input_data.unit)
+        if input_unit is None:
+            input_unit = input_data.unit
         input_data = np.array(input_data) * u.Unit(input_unit)
 
     if calling_class:

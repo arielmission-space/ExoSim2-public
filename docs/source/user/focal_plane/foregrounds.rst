@@ -16,9 +16,9 @@ the keyword `foregrounds`:
     </foregrounds>
 
 Foregrounds are parsed as optical elements, just like the optics in the payload,
-by :class:`~exosim.tasks.parse.parseOpticalElement.ParseOpticalElement`. Several
+by :class:`~exosim.tasks.parse.parse_optical_element.ParseOpticalElement`. Several
 foregrounds together form an optical path, so they are parsed by
-:class:`~exosim.tasks.parse.parsePath.ParsePath`.
+:class:`~exosim.tasks.parse.parse_path.ParsePath`.
 
 .. code-block:: xml
 
@@ -87,8 +87,8 @@ Zodiacal foreground
 ^^^^^^^^^^^^^^^^^^^^
 
 If the foreground is named `zodi` or `zodiacal`, the code parses it with
-:class:`~exosim.tasks.foregrounds.estimateZodi.EstimateZodi` instead of
-:class:`~exosim.tasks.parse.parseOpticalElement.ParseOpticalElement`.
+:class:`~exosim.tasks.foregrounds.estimate_zodi.EstimateZodi` instead of
+:class:`~exosim.tasks.parse.parse_optical_element.ParseOpticalElement`.
 
 The zodiacal radiance is estimated from a modified version of the JWST-MIRI
 zodiacal model (Glasse et al., 2010), scaled to the target position in the sky
@@ -96,10 +96,10 @@ using the zodiacal model of Kelsall et al. (1998):
 
 .. math::
 
-    I_{zodi}(\lambda) = A \left( 3.5 \cdot 10^{-14} BB(\lambda, 5500 \, K) + 3.52 \cdot 10^{-8} BB(\lambda, 270 \, K) \right)
+    I_{zodi}(\lambda) = A \left( 3.5 \cdot 10^{-14} BB(\lambda, 5500 \, K) + 3.58 \cdot 10^{-8} BB(\lambda, 270 \, K) \right)
 
 where :math:`BB(\lambda, T)` is the Planck black-body law and :math:`A` is the
-fitted coefficient.
+fitted coefficient. The coefficients are those of Mugnai et al. (2020), eq. 2.
 
 We can either set the coefficient explicitly,
 
@@ -111,20 +111,21 @@ We can either set the coefficient explicitly,
         </opticalElement>
     </foregrounds>
 
-or give the target coordinates in RA and Dec:
+or give the target coordinates, RA and Dec in degrees:
 
 .. code-block:: xml
 
     <foregrounds>
         <opticalElement> zodiacal
-            <coordinates> (ra, dec) </coordinates>
+            <coordinates> (90.04, -66.55) </coordinates>
         </opticalElement>
     </foregrounds>
 
 In the second case :math:`A` is read from a pre-computed grid, obtained by
 fitting our model to the Kelsall et al. (1998) data. You can replace the default
 grid with your own by adding the `zodi_map` keyword, as long as it matches the
-expected format.
+expected format. The coefficient is the one of the grid point nearest to the
+target on the sky, with no interpolation.
 
 .. _foreground propagation:
 
@@ -137,7 +138,7 @@ a :class:`~exosim.models.signal.Radiance` object, and a transmission, in a
 :class:`~exosim.models.signal.Signal`.
 
 When several foregrounds are listed,
-:class:`~exosim.tasks.parse.parsePath.ParsePath` keeps them in the order they
+:class:`~exosim.tasks.parse.parse_path.ParsePath` keeps them in the order they
 appear in the `.xml` file and propagates the light from top to bottom. The
 radiance of the first element is multiplied by the transmission of the second,
 then the radiance of the second is added. That result is multiplied by the

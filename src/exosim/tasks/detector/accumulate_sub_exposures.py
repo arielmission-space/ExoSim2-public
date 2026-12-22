@@ -44,10 +44,10 @@ class AccumulateSubExposures(Task):
             subexposures.dataset[chunk] = self.sub_exposures_cumsum(
                 subexposures.dataset[chunk], state_machine[chunk[0]], offset
             )
-            subexposures.output.flush()
+        subexposures.output.flush()
 
     @staticmethod
-    @jit(nopython=True)
+    @jit(nopython=True, cache=True)
     def sub_exposures_cumsum(
         dset: np.ndarray, state_machine: list[int], offset: list[int]
     ) -> np.ndarray:

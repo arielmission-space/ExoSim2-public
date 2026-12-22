@@ -17,7 +17,7 @@ The dark current is added to each sub-exposure with the `dark_current` keyword:
 and it is disabled by setting `dark_current` to `False`.
 
 By default the dark current is added by
-:class:`~exosim.tasks.detector.addConstantDarkCurrent.AddConstantDarkCurrent`,
+:class:`~exosim.tasks.detector.add_constant_dark_current.AddConstantDarkCurrent`,
 which, as the name says, adds a constant flux to every pixel:
 
 .. code-block:: xml
@@ -36,13 +36,13 @@ With this configuration, the code adds
 
 If we want each pixel to have a different dark current, which can also evolve in
 time, we can replace this with a dark current map. A custom task can replace
-:class:`~exosim.tasks.detector.addConstantDarkCurrent.AddConstantDarkCurrent`
+:class:`~exosim.tasks.detector.add_constant_dark_current.AddConstantDarkCurrent`
 (see :ref:`Custom Tasks`).
 
 A map-based implementation is provided for NumPy array input (see the `NumPy
 documentation
 <https://numpy.org/devdocs/reference/generated/numpy.lib.format.html>`_),
-:class:`~exosim.tasks.detector.addDarkCurrentMapNumpy.AddDarkCurrentMapNumpy`:
+:class:`~exosim.tasks.detector.add_dark_current_map_numpy.AddDarkCurrentMapNumpy`:
 
 .. code-block:: xml
 

@@ -24,7 +24,7 @@ convert these human-readable units into the simulation-clock units that
 :class:`~exosim.tasks.subexposures.compute_reading_scheme.ComputeReadingScheme`
 expects (see :ref:`reading_scheme`). Finally, we want to use the ramp sampling
 well, so we do not want to saturate the detector.
-:class:`~exosim.tools.readoutSchemeCalculator.ReadoutSchemeCalculator` takes care
+:class:`~exosim.tools.readout_scheme_calculator.ReadoutSchemeCalculator` takes care
 of all of this.
 
 First, we translate the known parameters into the channel section of the tool

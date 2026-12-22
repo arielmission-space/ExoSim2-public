@@ -59,7 +59,8 @@ examples/radiometric/main_radiometric.xml
    parameters to XML:
    - thread count: CLI `--nThreads` or `RunConfig.n_job`
    - chunk size: recipe/CLI options where available, or `RunConfig.chunk_size`
-   - random seed: configuration `random_seed` or `RunConfig.random_seed`
+   - random seed: configuration `random_seed`; CLI `--seed` or `RunConfig.random_seed`
+     win over it
 
 ## Pipeline selection quick reference
 

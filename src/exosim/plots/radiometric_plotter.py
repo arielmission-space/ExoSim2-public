@@ -45,7 +45,7 @@ import exosim.log as log
 from exosim.output.hdf5.utils import load_signal
 from exosim.utils.ascii_arts import observatory
 
-from .utils import _create_ordered_cmap, prepare_channels_list
+from .utils import _create_ordered_cmap, find_channels_position, prepare_channels_list
 
 plt.rcParams.update({"font.size": 16})
 
@@ -174,22 +174,11 @@ class RadiometricPlotter(log.Logger):
                     norm(k),
                 ),
             )
-            ax.axvspan(
-                wl_min,
-                wl_max,
-                alpha=0.3,
-                zorder=0,
-                color=cmap(
-                    norm(k),
-                ),
-            )
-            #            wl_maxs += [wl_max]
             tick_list.append(wl_min)
             tick_list.append(wl_max)
             patches += [
                 mpatches.Patch(color=cmap(norm(k)), alpha=0.3, label=channel_name)
             ]
-        #       tick_list.append(max(wl_maxs))
         ax.set_xscale(scale)
         if channel_edges:
             # Remove duplicate ticks and ticks that are too close
@@ -248,7 +237,11 @@ class RadiometricPlotter(log.Logger):
         ]
         if not contribs:
             noise_keys = [k for k in noise_keys if "photon_noise" not in k]
-            noise_keys += ["source_photon_noise", "foreground_photon_noise"]
+            noise_keys += [
+                k
+                for k in ("source_photon_noise", "foreground_photon_noise")
+                if k in self.input_table.colnames
+            ]
 
         self.debug(f"noise keys : {noise_keys}")
         for _k, n in enumerate(noise_keys):
@@ -267,6 +260,10 @@ class RadiometricPlotter(log.Logger):
             # ignore variance columns
             elif "variance" in n:
                 continue
+            elif not np.any(self.input_table[n].value):
+                # a curve that is zero everywhere has no place on a log scale
+                self.debug(f"{n} is zero everywhere: not plotted")
+                continue
             else:
                 if self.input_table[n].unit == u.hr**0.5:
                     noise = self.input_table[n]
@@ -279,7 +276,7 @@ class RadiometricPlotter(log.Logger):
                     )
                 else:
                     self.error(f"{n} unit not valid: {self.input_table[n].unit}")
-                # ax.scatter(self.input_table['wavelength'], noise, label=n, zorder=10, s=5, color=palette[k])
+                    continue
                 ax.plot(
                     self.input_table["wavelength"],
                     noise,
@@ -290,7 +287,6 @@ class RadiometricPlotter(log.Logger):
                     label=n,
                 )  # color=palette[k])  # c='None')
 
-        #        ax.grid(zorder=0, which='both')
         locmaj = mpl.ticker.LogLocator(base=10, numticks=12)
         ax.yaxis.set_major_locator(locmaj)
         locmin = mpl.ticker.LogLocator(
@@ -300,7 +296,6 @@ class RadiometricPlotter(log.Logger):
         ax.yaxis.set_minor_formatter(mpl.ticker.NullFormatter())
         ax.grid(axis="y", which="minor", alpha=0.3)
         ax.grid(axis="y", which="major", alpha=0.5)
-        #        ax.legend(bbox_to_anchor=(1, 1))
         ax.set_title("Noise Budget")
         ax.set_xlabel(r"wavelength [$\mu m$]")
         ax.set_ylabel(r"relative noise [$\sqrt{{hr}}$]")
@@ -308,7 +303,6 @@ class RadiometricPlotter(log.Logger):
 
         if ylim:
             ax.set_ylim(ylim)
-        # ax.set_xscale('log')
         ax = self.plot_bands(ax, scale, channel_edges, add_legend=ch_lengend)
 
         # Smart legend sizing based on number of items
@@ -408,9 +402,6 @@ class RadiometricPlotter(log.Logger):
 
         if ylim:
             ax.set_ylim(ylim)
-        # elif ax.get_ylim()[0]<:
-        #     ax.set_ylim(1e-3)
-        #        ax.grid(zorder=0, which='both')
         locmaj = mpl.ticker.LogLocator(base=10, numticks=12)
         ax.yaxis.set_major_locator(locmaj)
         locmin = mpl.ticker.LogLocator(
@@ -420,7 +411,6 @@ class RadiometricPlotter(log.Logger):
         ax.yaxis.set_minor_formatter(mpl.ticker.NullFormatter())
         ax.grid(axis="y", which="minor", alpha=0.3)
         ax.grid(axis="y", which="major", alpha=0.5)
-        #        ax.legend(bbox_to_anchor=(1, 1))
         ax.set_title("Signals")
         ax.set_xlabel(r"wavelength [$\mu m$]")
         ax.set_ylabel("$ct/s$")
@@ -564,7 +554,7 @@ class RadiometricPlotter(log.Logger):
         scale: str
             x axes scale. Default is `log`.
         channel_edges: bool
-            if ``True`` the x axes ticks are placed at the channel edges. Default is ``True``.
+            if ``True`` the x axes ticks are placed at the channel edges. Default is ``False``.
         ch_lengend: bool
             if ``True`` add a legend for the channels color. Default is ``True``.
         Returns
@@ -576,36 +566,24 @@ class RadiometricPlotter(log.Logger):
 
         """
         self.info("plotting efficiency table")
-        # fig.suptitle(self.input_table.meta['name'])
         channels = set(self.input_table["ch_name"])
         channels = list(channels)
         channels.sort()
 
+        channels_path = self._channels_path()
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 10))
         with h5py.File(self.input, "r") as f:
             for ch in channels:
-                eff_path = f"channels/{ch}/efficiency"
+                eff_path = f"{channels_path}/{ch}/efficiency"
                 eff = load_signal(f[eff_path])
                 ax1.plot(eff.spectral, eff.data[0, 0], label=ch)
 
-                resp_path = f"channels/{ch}/responsivity"
+                resp_path = f"{channels_path}/{ch}/responsivity"
                 resp = load_signal(f[resp_path])
                 ax2.plot(resp.spectral, resp.data[0, 0], label=ch)
 
-        # locmaj = matplotlib.ticker.LogLocator(base=10, numticks=12)
-        # ax.yaxis.set_major_locator(locmaj)
-        # locmin = matplotlib.ticker.LogLocator(base=10.0,
-        #                                       subs=(0.2, 0.4, 0.6, 0.8),
-        #                                       numticks=12)
-        # ax.yaxis.set_minor_locator(locmin)
-        # ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-        # ax.grid(axis='y', which='minor', alpha=0.3)
-        # ax.grid(axis='y', which='major', alpha=0.5)
-        # #        ax.legend(bbox_to_anchor=(1, 1))
         ax1.set_title("Efficiency")
         ax1.set_xlabel(r"wavelength [$\mu m$]")
-        # ax.set_ylabel('$ct/s$')
-        # ax1.set_yscale(scale)
         ax2.set_title("Responsivity")
         ax2.set_ylabel(rf"${resp.data_units}$")
         ax2.set_xlabel(r"wavelength [$\mu m$]")
@@ -645,7 +623,7 @@ class RadiometricPlotter(log.Logger):
             if channel_folder is None:
                 self.debug("loading channel folder from default input file")
                 with h5py.File(self.input, "r") as f:
-                    channel_folder = f["channels"]
+                    channel_folder = f[self._channels_path()]
                     ch_list = list(channel_folder.keys())
                     ch_list.sort()
                     # Pre-load the shape information since we'll lose access to the file
@@ -720,34 +698,17 @@ class RadiometricPlotter(log.Logger):
         i = 0
         for ch in ch_list:
             if channel_folder is not None:
-                file_path = channel_folder[ch]
-                focal_plane = load_signal(file_path["focal_plane"])
-                foreground = load_signal(file_path["frg_focal_plane"])
-                osf = focal_plane.metadata["oversampling"]
-
-                final = focal_plane.data[0] + foreground.data[0]
-                ax0 = fig.add_subplot(spec[0, i])
-
-                im = ax0.imshow(
-                    final[osf // 2 :: osf, osf // 2 :: osf],
-                    interpolation="none",
-                )
+                final, osf = self._focal_plane_image(channel_folder[ch])
             else:
                 with h5py.File(self.input, "r") as f:
-                    file_path = os.path.join("channels", ch)
-                    focal_plane = load_signal(f[os.path.join(file_path, "focal_plane")])
-                    foreground = load_signal(
-                        f[os.path.join(file_path, "frg_focal_plane")]
+                    final, osf = self._focal_plane_image(
+                        f[os.path.join(self._channels_path(), ch)]
                     )
-                    osf = focal_plane.metadata["oversampling"]
-
-                    final = focal_plane.data[0] + foreground.data[0]
-                    ax0 = fig.add_subplot(spec[0, i])
-
-                    im = ax0.imshow(
-                        final[osf // 2 :: osf, osf // 2 :: osf],
-                        interpolation="none",
-                    )
+            ax0 = fig.add_subplot(spec[0, i])
+            im = ax0.imshow(
+                final[osf // 2 :: osf, osf // 2 :: osf],
+                interpolation="none",
+            )
             ax0.set_title(ch)
             apertures = _load_apertures(ch)
             for aperture in apertures:
@@ -760,6 +721,49 @@ class RadiometricPlotter(log.Logger):
 
         self.fig = fig
         return fig
+
+    @staticmethod
+    def _focal_plane_image(channel):
+        """
+        The first time step of a channel's focal plane, as the detector sees
+        it: the target, the foregrounds and, when present, the background
+        stars (the same sum as :meth:`FocalPlanePlotter.load_focal_plane`).
+
+        Parameters
+        ----------
+        channel: :class:`h5py.Group`
+            the channel group, with ``focal_plane`` and ``frg_focal_plane``
+
+        Returns
+        -------
+        :class:`numpy.ndarray`
+            the oversampled image
+        int
+            the oversampling factor
+        """
+        focal_plane = load_signal(channel["focal_plane"])
+        image = focal_plane.data[0] + load_signal(channel["frg_focal_plane"]).data[0]
+        if "bkg_focal_plane" in channel:
+            image = image + load_signal(channel["bkg_focal_plane"]).data[0]
+        return image, focal_plane.metadata["oversampling"]
+
+    def _channels_path(self) -> str:
+        """
+        Where the channels are in the output file: ``channels``, or
+        ``targets/<first target>/channels`` for a target list.
+
+        Raises
+        ------
+        TypeError
+            if the plotter was made from a table: the efficiency and the
+            focal planes are only in the output file.
+        """
+        if not isinstance(self.input, str):
+            raise TypeError(
+                "this plot reads the channels from the output file: make the "
+                "plotter from the output file, not from a table"
+            )
+        return find_channels_position(self.input)
 
     def save_fig(self, name: str) -> None:
         """

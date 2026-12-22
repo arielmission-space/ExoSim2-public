@@ -9,8 +9,12 @@ they need a synthetic repository.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -27,3 +31,18 @@ def _mcp_sandbox_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("EXOSIM_MCP_MAX_THREADS", raising=False)
     monkeypatch.delenv("EXOSIM_MCP_MAX_RUNTIME", raising=False)
     monkeypatch.delenv("EXOSIM_MCP_RETRIEVAL", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _logs_back_to_stdout() -> Iterator[None]:
+    """Undo the change of log stream made by ``server.main``.
+
+    The server sends the logs of the whole process to stderr. Without this, the
+    tests that run later in the same process find nothing on stdout.
+    """
+    yield
+    from exosim.log import structlog_config
+
+    if structlog_config._log_stream is not None:
+        structlog_config.set_log_stream(None)
+        structlog_config.configure_structlog()

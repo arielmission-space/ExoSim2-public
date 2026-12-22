@@ -57,8 +57,6 @@ def store_thing(output, key, item):
         output.write_table(key, item)
     elif isinstance(item, signal.Signal):
         item.write(output, key)
-    #        group = output.create_group(key)
-    #        recursively_save_dict_contents_to_output(group, item.to_dict())
     elif isinstance(item, list | tuple):
         if isinstance(item, tuple):
             item = list(item)

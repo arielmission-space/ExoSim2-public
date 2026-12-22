@@ -60,7 +60,7 @@ Then use `pip` as
 
 To test an installation made from source code, simply run these commands from the main ExoSim 2 folder:
 
-    uv sync --dev
+    uv sync --extra dev
     uv run pytest tests
 
 ## Documentation <a name="documentation"></a>

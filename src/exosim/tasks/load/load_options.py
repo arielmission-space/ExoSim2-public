@@ -60,6 +60,12 @@ class LoadOptions(Task):
     def _parse_data(self, root):
         """Parse XML or YAML data structure into a unified dictionary format.
 
+        A YAML file is first turned into the same element tree as the XML
+        file it stands for (see :func:`_yaml_to_element`), and then parsed by
+        the XML code, so that units, ``ConfigPath``, ``__ConfigPath__``,
+        ``datafile``, ``config`` includes and repeated sections such as the
+        channels behave in the same way in both formats.
+
         Parameters
         ----------
         root : ElementTree.Element or dict
@@ -71,44 +77,8 @@ class LoadOptions(Task):
             Parsed data in unified format
         """
         if isinstance(root, dict):
-            # YAML input
-            return self._parse_yaml(root)
-        # XML input
+            root = _yaml_to_element("root", root)
         return self._parse_xml(root)
-
-    def _parse_yaml(self, data):
-        """Parse YAML dict to match the XML format.
-
-        Parameters
-        ----------
-        data : dict
-            YAML data structure
-
-        Returns
-        -------
-        dict
-            Converted data structure
-        """
-        result = {}
-        for key, value in data.items():
-            if isinstance(value, dict):
-                child_dict = self._parse_yaml(value)
-                if "value" in value and "unit" in value:
-                    unit_name = value["unit"]
-                    val = value["value"]
-                    if isinstance(val, str):
-                        val = self._convert_value(val)
-                    if unit_name == "dimensionless":
-                        unit_name = ""
-                    if unit_name:
-                        val = val * u.Unit(unit_name)
-                    child_dict["value"] = val
-                result[key] = child_dict
-            else:
-                result[key] = {"value": value}
-                if isinstance(value, str):
-                    result[key]["value"] = self._convert_value(value)
-        return result
 
     def _check_format(self):
         if not (
@@ -124,9 +94,11 @@ class LoadOptions(Task):
             self.debug(f"Input option file found: {self._filename}")
             if self._filename.endswith(".yaml") or self._filename.endswith(".yml"):
                 with open(self._filename) as f:
-                    return yaml.safe_load(f)
-            else:
-                return ET.parse(self._filename).getroot()
+                    root = yaml.safe_load(f)
+                if not isinstance(root, dict):
+                    raise yaml.YAMLError("the top level must be a mapping of sections")
+                return root
+            return ET.parse(self._filename).getroot()
         except FileNotFoundError:
             self.error(f"No input option file found: {self._filename}")
             raise
@@ -275,6 +247,58 @@ class LoadOptions(Task):
                 data[col].fill_value = 0.0
 
         return data
+
+
+def _yaml_to_element(tag, node):
+    """
+    Turn a YAML node into the XML element it stands for.
+
+    The YAML form of an XML configuration uses the same names: a mapping is a
+    section, ``value`` holds the text of the element and ``unit`` its unit
+    attribute, and a list repeats the element, as for the channels::
+
+        wl_min:                     <wl_min unit="micron">0.5</wl_min>
+          value: 0.5
+          unit: micron
+        channel:                    <channel> Photometer
+          - value: Photometer           <config>photometer.xml</config>
+            config: photometer.xml  </channel>
+
+    A plain scalar is the text of the element. Scalars are written as text,
+    so that the XML parser converts them as it does for an XML file.
+
+    Parameters
+    ----------
+    tag: str
+        name of the element
+    node: dict, list or scalar
+        YAML content of the element
+
+    Returns
+    -------
+    xml.etree.ElementTree.Element
+        the element, with its children
+    """
+    element = ET.Element(tag)
+    if isinstance(node, dict):
+        for key, child in node.items():
+            if key == "value":
+                element.text = _yaml_text(child)
+            elif key == "unit":
+                element.set("unit", _yaml_text(child))
+            elif isinstance(child, list):
+                for item in child:
+                    element.append(_yaml_to_element(key, item))
+            else:
+                element.append(_yaml_to_element(key, child))
+    else:
+        element.text = _yaml_text(node)
+    return element
+
+
+def _yaml_text(value):
+    """Text of a YAML scalar, as it would be written in an XML file."""
+    return "" if value is None else str(value)
 
 
 def _clean_dict(input_dict):

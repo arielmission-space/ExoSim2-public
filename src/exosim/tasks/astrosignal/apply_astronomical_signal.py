@@ -88,6 +88,12 @@ class ApplyAstronomicalSignal(Task):
         end_t = (np.abs(se_time - timeline[-1])).argmin()
 
         self.debug(f"model start: {start_t}. model end: {end_t}")
+        # one model column per sub-exposure, from start_t to end_t included
+        if model.shape[1] != end_t - start_t + 1:
+            raise ValueError(
+                f"the signal model has {model.shape[1]} time steps, but its "
+                f"timeline spans sub-exposures {start_t} to {end_t}"
+            )
 
         # preparing the intrapixel response function
         iprf = self._bild_intrapixel(ch_parameters)
@@ -141,63 +147,58 @@ class ApplyAstronomicalSignal(Task):
                     )
 
                 # convolve the model with the intrapixel response function
-                for t in range(multiplicative_signal.shape[0]):
-                    multiplicative_signal[t] = convolve(
-                        multiplicative_signal[t], iprf, mode="same"
-                    )
+                multiplicative_signal = convolve_intrapixel(multiplicative_signal, iprf)
                 # downsample the model to the subexposure time resolution
                 multiplicative_signal = multiplicative_signal[:, osf // 2 :: osf]
 
                 # multiply the model with the subexposure
                 subexposures.dataset[chunk] *= multiplicative_signal[:, np.newaxis, :]
 
-                subexposures.output.flush()
                 id_start = id_stop
-                # asd
 
+        subexposures.output.flush()
         self.set_output(subexposures)
 
-    def select_chunk_range(self, chunk: slice, start_t: int, end_t: int) -> slice:
+    def select_chunk_range(
+        self, chunk: slice, start_t: int, end_t: int
+    ) -> slice | None:
         """
-        Selects and adjusts the range of the chunk to be processed based on
-        the given start and end times.
+        The frames of a chunk that receive the signal model.
+
+        The model has one column per sub-exposure from ``start_t`` to ``end_t``,
+        both included: ``end_t`` is the sub-exposure of the last model time.
+        The chunk is cut to those frames. Over all the chunks of a timeline,
+        each model frame is then selected exactly once, so the columns of the
+        model are consumed in order whatever the chunk size.
 
         Parameters
         ----------
         chunk : slice
-            The original slice object representing the chunk to be processed.
+            frames of the chunk, with ``stop`` excluded
         start_t : int
-            The start time to consider for processing.
+            first sub-exposure of the model
         end_t : int
-            The end time to consider for processing.
+            last sub-exposure of the model, included
 
         Returns
         -------
-        slice
-            The adjusted slice object representing the new chunk to be processed.
-            Returns None if the chunk is entirely outside the start_t and end_t range.
+        slice or None
+            the frames of the chunk inside the model, or ``None`` if there are
+            none
 
         Examples
         --------
-        >>> select_chunk_range(slice(5, 15, 1), 7, 13)
-        slice(7, 13, 1)
-        >>> select_chunk_range(slice(5, 15, 1), 16, 20)
-        None
+        >>> task = ApplyAstronomicalSignal()
+        >>> task.select_chunk_range(slice(5, 15, 1), 7, 13)
+        slice(7, 14, 1)
+        >>> task.select_chunk_range(slice(0, 7, 1), 7, 13) is None
+        True
         """
-
-        # Check if the chunk intersects with the start time and adjust accordingly
-        if start_t > chunk.start and start_t < chunk.stop:
-            chunk = slice(start_t, chunk.stop, chunk.step)
-
-        # Check if the chunk intersects with the end time and adjust accordingly
-        if end_t < chunk.stop and end_t > chunk.start:
-            chunk = slice(chunk.start, end_t, chunk.step)
-
-        # If the chunk is entirely outside the range [start_t, end_t], return None
-        if chunk.stop < start_t or chunk.start > end_t:
+        first = max(chunk.start, start_t)
+        stop = min(chunk.stop, end_t + 1)
+        if first >= stop:
             return None
-
-        return chunk
+        return slice(first, stop, chunk.step)
 
     def _bild_intrapixel(self, ch_parameters: dict) -> ArrayType:
         createIntrapixelResponseFunction = CreateIntrapixelResponseFunction()
@@ -213,7 +214,54 @@ class ApplyAstronomicalSignal(Task):
 # the short slice operations of the inner loop among threads, and the cost of
 # starting them made the function slower as threads were added (about 2 s
 # with 1 thread, 25 s with 8 and 79 s with 32 on the ExoSim example).
-@jit(nopython=True)
+
+
+def convolve_intrapixel(signal: np.ndarray, kernel: np.ndarray) -> np.ndarray:
+    """
+    Convolve each row of a multiplicative signal with the intrapixel response,
+    normalised by the part of the kernel that falls on the detector.
+
+    The signal is a ratio (the light curve seen by each oversampled column), so
+    a column where nothing changes holds 1. A plain convolution with
+    ``mode="same"`` treats the samples beyond the detector edges as zeros, and
+    the edge pixels then lose the kernel weight that falls outside: with the
+    kernels of the example channels, about 4.5% of the signal in the first and
+    last pixel, also out of transit. Dividing by the convolution of a row of
+    ones (normalised convolution) gives each output sample the weighted mean of
+    the samples that exist. Where the whole kernel lies on the detector that
+    weight is the kernel sum, so with a kernel normalised to 1 those samples are
+    the plain convolution, bit for bit.
+
+    Parameters
+    ----------
+    signal : :class:`~numpy.ndarray`
+        multiplicative signal, shape (time, oversampled spectral columns);
+        not modified
+    kernel : :class:`~numpy.ndarray`
+        1D intrapixel response along the spectral direction, normalised to 1
+
+    Returns
+    -------
+    :class:`~numpy.ndarray`
+        the convolved signal, same shape as ``signal``
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> out = convolve_intrapixel(
+    ...     np.ones((1, 8)), np.array([0.25, 0.5, 0.25])
+    ... )
+    >>> bool(np.all(out == 1.0))
+    True
+    """
+    weight = convolve(np.ones(signal.shape[1]), kernel, mode="same")
+    out = np.empty_like(signal, dtype=np.float64)
+    for t in range(signal.shape[0]):
+        out[t] = convolve(signal[t], kernel, mode="same") / weight
+    return out
+
+
+@jit(nopython=True, cache=True)
 def populate(
     j0: np.ndarray,
     psf: np.ndarray,
@@ -225,30 +273,62 @@ def populate(
     """Creates the variation of the source signal on the focal plane."""
     n_time = model.shape[1]
     ndrs = len(j0)
+    psf_width = psf.shape[2]
+    time_invariant_psf = psf.shape[0] == 1 or psf_index.shape[0] <= 1
 
     out = np.zeros((n_time, shape_spectral), dtype=np.float64)
     norm = np.zeros((n_time, shape_spectral), dtype=np.float64)
 
+    if time_invariant_psf:
+        psf_idx = psf_index[0] if (psf_index.shape[0] == 1 and psf.shape[0] > 1) else 0
+        norm_1d = np.zeros(shape_spectral, dtype=np.float64)
+        for k in range(ndrs):
+            j0_k = j0[k]
+            j1 = j0_k + psf_width
+
+            j_start = 0
+            if j0_k < 0:
+                j_start = -j0_k
+                j0_k = 0
+
+            if j1 > shape_spectral:
+                j1 = shape_spectral
+
+            w_k = weights[k]
+            span = j1 - j0_k
+            for s in range(span):
+                pw = psf[psf_idx, k, j_start + s] * w_k
+                col = j0_k + s
+                norm_1d[col] += pw
+                for t in range(n_time):
+                    out[t, col] += pw * model[k, t]
+
+        for t in range(n_time):
+            for col in range(shape_spectral):
+                norm[t, col] = norm_1d[col]
+        return out, norm
+
     for k in range(ndrs):
         j0_k = j0[k]
-        j1 = j0_k + psf.shape[2]
+        j1 = j0_k + psf_width
 
         j_start = 0
         if j0_k < 0:
             j_start = -j0_k
             j0_k = 0
 
-        j_stop = j_start + psf.shape[2]
         if j1 > shape_spectral:
-            j_stop = j_start + shape_spectral - j0_k
             j1 = shape_spectral
 
+        w_k = weights[k]
+        span = j1 - j0_k
         for t in range(n_time):
-            psf_index_t = psf_index[t] if psf_index.shape[0] > 1 else 0
-            psf_slice = psf[psf_index_t, k, j_start:j_stop]
-
-            contrib = psf_slice * model[k, t] * weights[k]
-            out[t, j0_k:j1] += contrib
-            norm[t, j0_k:j1] += psf_slice * weights[k]
+            psf_index_t = psf_index[t]
+            m_kt = model[k, t]
+            for s in range(span):
+                pw = psf[psf_index_t, k, j_start + s] * w_k
+                col = j0_k + s
+                out[t, col] += pw * m_kt
+                norm[t, col] += pw
 
     return out, norm

@@ -5,7 +5,6 @@ This module tests PSF (Point Spread Function) creation, aperture finding
 algorithms, and related instrumental PSF loading functionality.
 """
 
-import logging
 import os
 
 import astropy.units as u
@@ -16,11 +15,8 @@ from photutils.aperture import EllipticalAperture, RectangularAperture
 
 import exosim.tasks.instrument as instrument
 import exosim.utils.aperture as psf_util
-from exosim.log import set_log_level
 from exosim.utils.klass_factory import find_task
 from exosim.utils.psf import create_psf
-
-set_log_level(logging.DEBUG)
 
 
 @pytest.fixture

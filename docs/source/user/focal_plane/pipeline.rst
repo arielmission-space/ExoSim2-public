@@ -28,7 +28,7 @@ the console:
     exosim-focalplane -c your_config_file.xml -o output_file.h5
 
 Add ``-P`` to also run the
-:class:`~exosim.plots.focalPlanePlotter.FocalPlanePlotter` (documented in
+:class:`~exosim.plots.focal_plane_plotter.FocalPlanePlotter` (documented in
 :ref:`focal plane plotter`):
 
 .. code-block:: console

@@ -119,7 +119,7 @@ configuration, and we get:
     :width: 80%
 
 The output is a map of :math:`a_i` coefficients per pixel, which feeds
-:class:`~exosim.tasks.detector.applyPixelsNonLinearity.ApplyPixelsNonLinearity`.
+:class:`~exosim.tasks.detector.apply_pixels_non_linearity.ApplyPixelsNonLinearity`.
 
 From measured correction coefficients
 -------------------------------------
@@ -145,7 +145,7 @@ division (:math:`\div`) or a multiplication (:math:`\times`). If it is not
 specified, a division is assumed.
 
 The
-:class:`~exosim.tools.pixels_non_linearityFromCorrection.PixelsNonLinearityFromCorrection`
+:class:`~exosim.tools.pixels_non_linearity_from_correction.PixelsNonLinearityFromCorrection`
 tool converts the measured correction coefficients :math:`b_i` into the
 :math:`a_i` coefficients that `ExoSim` uses.
 

@@ -5,7 +5,7 @@ Shot noise
 ==========
 
 Shot noise is added to each sub-exposure by
-:class:`~exosim.tasks.detector.addShotNoise.AddShotNoise`.
+:class:`~exosim.tasks.detector.add_shot_noise.AddShotNoise`.
 
 We enable it in the channel configuration file:
 

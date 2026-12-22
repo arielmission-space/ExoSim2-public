@@ -67,9 +67,7 @@ The reading scheme is computed by
         computeReadingScheme = subexposures.ComputeReadingScheme()
         clock, base_mask, frame_sequence, number_of_exposures = computeReadingScheme(
             parameters=parameters,
-            main_parameters=main_parameters,
-            focal_plane=focal_plane,
-            frg_focal_plane=frg_focal_plane)
+            main_parameters=main_parameters)
 
 The outputs of this :class:`~exosim.tasks.task.Task` can look cryptic, because
 they are shaped to optimise the next step of the sub-exposures procedure. They
@@ -84,10 +82,9 @@ are:
 + ``frame_sequence``: the full list of simulation steps for each step on the
   ramp, repeated for every ramp, e.g. ``[2, 1, 1, 296, 1, 296, 1, 2]``;
 + ``number_of_exposures``: the number of exposures needed to sample the whole
-  observation with ramps of the exposure-time length. To get this, the
-  :class:`~exosim.tasks.task.Task` computes the saturation time with
-  :class:`~exosim.tasks.instrument.compute_saturation.ComputeSaturation`, which
-  is why it needs the focal planes.
+  observation with ramps of the exposure-time length. It is the total observing
+  time divided by the exposure time, rounded up. The saturation time does not
+  enter here, so the ramp is always the one written in the configuration.
 
 
 The exposure time is computed from the configuration with a logic equivalent to a
@@ -127,4 +124,4 @@ for testing, the user can force the number of exposures:
 
 The readout scheme, together with everything needed for the instantaneous
 readout, is computed by
-:class:`~exosim.tasks.subexposures.PrepareInstantaneousReadOut.PrepareInstantaneousReadOut`.
+:class:`~exosim.tasks.subexposures.prepare_instantaneous_read_out.PrepareInstantaneousReadOut`.

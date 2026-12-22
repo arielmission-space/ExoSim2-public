@@ -1,17 +1,16 @@
-from collections import OrderedDict
-
 import numpy as np
 from astropy.table import QTable
 
 from exosim.log import with_logger
 from exosim.tasks import radiometric
+from exosim.utils.channels import channels_by_name
 
 
 @with_logger
 def compute_photon_noise(table: QTable, payloadConfig: dict, logger=None) -> QTable:
     """
     It computes and adds the photon noise to the radiometric table using
-    :class:`~exosim.tasks.radiometric.computePhotonNoise.ComputePhotonNoise`,
+    :class:`~exosim.tasks.radiometric.compute_photon_noise.ComputePhotonNoise`,
     based on the signal in the aperture and the channel description.
 
     Parameters
@@ -34,11 +33,7 @@ def compute_photon_noise(table: QTable, payloadConfig: dict, logger=None) -> QTa
     signals = [k for k in table.colnames if "_signal_in_aperture" in k]
     logger.debug("Found %d signal columns: %s", len(signals), signals)
 
-    channels = payloadConfig["channel"]
-    if isinstance(channels, OrderedDict):
-        channel_dict = channels
-    else:
-        channel_dict = {"single_channel": channels}
+    channel_dict = channels_by_name(payloadConfig["channel"])
 
     if "observation_efficiency" in table.colnames:
         observation_efficiency = table["observation_efficiency"]
@@ -50,7 +45,7 @@ def compute_photon_noise(table: QTable, payloadConfig: dict, logger=None) -> QTa
         logger.debug("Processing signal column %r", sig)
 
         for i, ch_name in enumerate(table["ch_name"]):
-            ch_description = channel_dict.get(ch_name, channels)
+            ch_description = channel_dict[ch_name]
 
             sig_scaled = table[sig][i] * observation_efficiency[i]
 

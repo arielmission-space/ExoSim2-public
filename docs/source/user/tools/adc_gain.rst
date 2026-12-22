@@ -6,7 +6,7 @@ ADC gain estimator
 
 The measured sub-exposure signals are in counts, but the detector output is
 reported in :math:`adu`. `ExoSim` simulates the analog-to-digital converter
-(ADC) with :class:`~exosim.tasks.detector.analogToDigital.AnalogToDigital`, which
+(ADC) with :class:`~exosim.tasks.detector.analog_to_digital.AnalogToDigital`, which
 converts the :math:`counts` of the sub-exposures into the :math:`adu` of the NDRs
 (see :ref:`analogtodigtital`).
 

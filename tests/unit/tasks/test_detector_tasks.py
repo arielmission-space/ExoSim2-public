@@ -6,7 +6,6 @@ shot noise modeling, pixel non-linearity, saturation, readout noise,
 cosmic ray simulation, and analog-to-digital conversion.
 """
 
-import logging
 import os
 from copy import deepcopy
 
@@ -17,7 +16,6 @@ import pytest
 from astropy.io import ascii
 from astropy.table import Table
 
-from exosim.log import set_log_level
 from exosim.models.signal import Counts
 from exosim.output import SetOutput
 from exosim.tasks.detector import (
@@ -39,7 +37,11 @@ from exosim.tasks.detector import (
 )
 from exosim.utils import RunConfig
 
-set_log_level(logging.DEBUG)
+
+@pytest.fixture
+def test_data_dir(tmp_path):
+    """A folder of its own for each test: these tests only write there."""
+    return tmp_path
 
 
 class TestDarkCurrentOperations:
@@ -1320,3 +1322,208 @@ class TestCosmicRayOperations:
     def test_cosmic_ray_shapes_rect_vertical(self):
         """Test vertical rectangle cosmic ray interactions."""
         self.shape_test("rect_v", 6)
+
+
+class TestMapHooks:
+    """The map variants only load their map: the base class adds it, chunk by
+    chunk, with one random draw per chunk for the noise."""
+
+    @staticmethod
+    def _signal(out, data):
+        return Counts(
+            spectral=np.arange(data.shape[2]),
+            data=data,
+            shape=data.shape,
+            cached=True,
+            output=out,
+            dataset_name="SubExposures",
+            output_path=None,
+            dtype=np.float64,
+        )
+
+    def test_read_noise_sigma_from_the_configuration(self):
+        sigma = AddNormalReadNoise().read_noise_sigma(
+            {"detector": {"read_noise_sigma": 3 * u.ct}}, None
+        )
+        assert sigma == 3.0
+
+    def test_read_noise_one_draw_per_chunk(self, test_data_dir, monkeypatch):
+        class ZeroNoise(AddNormalReadNoise):
+            def read_noise_sigma(self, parameters, subexposures):
+                return 0.0
+
+        monkeypatch.setattr(RunConfig, "chunk_size", 0.01)
+        data = np.ones((40, 8, 8))
+        with SetOutput(str(test_data_dir / "rn.h5")).use(cache=True) as out:
+            sig = self._signal(out, data.copy())
+            n_chunks = int(np.ceil(data.shape[0] / sig.dataset.chunks[0]))
+            grp = out.create_group("record")
+            ZeroNoise()(subexposures=sig, parameters={}, output=grp)
+            np.testing.assert_array_equal(sig.dataset[()], data)
+        import h5py
+
+        with h5py.File(test_data_dir / "rn.h5") as f:
+            assert len(f["record/read noise/random_seed"]) == n_chunks > 1
+
+    def test_read_noise_map_shape_is_checked(self, test_data_dir):
+        np.save(test_data_dir / "rn.npy", np.ones((3, 3)))
+        with SetOutput(str(test_data_dir / "rn.h5")).use(cache=True) as out:
+            sig = self._signal(out, np.ones((4, 8, 8)))
+            task = AddReadNoiseMapNumpy()
+            task.set_log_name()
+            with pytest.raises(OSError, match="Map dimensions"):
+                task.read_noise_sigma(
+                    {"detector": {"read_noise_filename": test_data_dir / "rn.npy"}},
+                    sig,
+                )
+
+    def test_dark_current_from_a_subclass_map(self, test_data_dir):
+        rate = np.arange(64.0).reshape(8, 8) * u.ct / u.s
+
+        class MapDarkCurrent(AddConstantDarkCurrent):
+            def dark_current(self, parameters, subexposures):
+                return rate
+
+        times = np.array([1.0, 2.0, 0.5]) * u.s
+        with SetOutput(str(test_data_dir / "dc.h5")).use(cache=True) as out:
+            sig = self._signal(out, np.zeros((3, 8, 8)))
+            MapDarkCurrent()(subexposures=sig, parameters={}, integration_times=times)
+            expected = rate.value[np.newaxis] * times.value[:, np.newaxis, np.newaxis]
+            np.testing.assert_array_equal(sig.dataset[()], expected)
+
+    def test_alive_pixels_from_a_numpy_map(self, test_data_dir):
+        dead = np.zeros((4, 5), dtype=bool)
+        dead[1, 2] = dead[3, 0] = True
+        np.save(test_data_dir / "dp.npy", dead)
+        alive = ApplyDeadPixelMapNumpy().alive_pixels_map(
+            None, {"detector": {"dp_map_filename": test_data_dir / "dp.npy"}}, None
+        )
+        np.testing.assert_array_equal(alive, (~dead).astype(int))
+
+
+class TestOptimisedDetectorKernels:
+    def test_cosmic_rays_zero_event_chunks_preserve_seed_stream(self, test_data_dir):
+        """Skipping zero-event chunks/frames leaves RunConfig.random_seed and subsequent draws bit-identical."""
+        from exosim.utils import RunConfig
+
+        parameters = {
+            "detector": {
+                "spatial_pix": 8,
+                "spectral_pix": 8,
+                "well_depth": 5000.0,
+                "delta_pix": 1 * u.cm,
+                "cosmic_rays_rate": 0.0 * u.ct / u.cm**2 / u.s,
+                "saturation_rate": 1.0,
+                "cosmic_rays_randomise": False,
+            }
+        }
+        n_frames = 10
+        RunConfig.random_seed = 123
+        with SetOutput(str(test_data_dir / "cr_zero.h5")).use(cache=True) as out:
+            se = Counts(
+                spectral=np.arange(8),
+                data=np.zeros((n_frames, 8, 8)),
+                shape=(n_frames, 8, 8),
+                cached=True,
+                output=out,
+                dataset_name="SubExposures",
+                output_path=None,
+                dtype=np.float64,
+            )
+            AddCosmicRays()(
+                subexposures=se,
+                parameters=parameters,
+                integration_times=np.ones(n_frames),
+                output=out.create_group("run"),
+            )
+            seed_after = RunConfig.random_seed
+            draw_after = RunConfig.random_generator.normal(0, 1, 5)
+
+        # Reference: count_events consumes 1 RNG call (multinomial), then 2 empty choice() calls per frame.
+        RunConfig.random_seed = 123
+        _ = RunConfig.random_generator.multinomial(0, np.full(n_frames, 1.0 / n_frames))
+        for _ in range(n_frames):
+            _ = RunConfig.random_generator.choice(8, 0)
+            _ = RunConfig.random_generator.choice(8, 0)
+        assert seed_after == RunConfig.random_seed
+        np.testing.assert_array_equal(
+            draw_after, RunConfig.random_generator.normal(0, 1, 5)
+        )
+
+    def test_cosmic_ray_table_lists_every_saturated_pixel(self, tmp_path):
+        """The list of pixels of a large event is stored whole."""
+        n_pix, well_depth = 40, 5000.0
+        parameters = {
+            "detector": {
+                "spatial_pix": n_pix,
+                "spectral_pix": n_pix,
+                "well_depth": well_depth,
+                "delta_pix": 1 * u.cm,
+                "cosmic_rays_rate": 20 / n_pix**2 * u.ct / u.cm**2 / u.s,
+                "saturation_rate": 1,
+                "interaction_shapes": {"rect_h": 1},
+            }
+        }
+        RunConfig.random_seed = 3
+        path = tmp_path / "cosmic_rays.h5"
+        with SetOutput(str(path)).use(cache=True) as out:
+            se = Counts(
+                spectral=np.arange(n_pix),
+                data=np.zeros((1, n_pix, n_pix)),
+                shape=(1, n_pix, n_pix),
+                cached=True,
+                output=out,
+                dataset_name="SubExposures",
+                output_path=None,
+                dtype=np.float64,
+            )
+            AddCosmicRays()(
+                subexposures=se,
+                parameters=parameters,
+                integration_times=np.ones(1),
+                output=out,
+            )
+            hit = np.argwhere(np.asarray(se.dataset)[0] == well_depth)
+        with h5py.File(path) as f:
+            events = f["cosmic rays/cosmic rays events"][()]
+        # the text of an event used to be cut at 16 characters
+        assert max(len(text) for text in events["saturated_pix"]) > 16
+        listed = set()
+        n_whole = 0
+        for event in events:
+            pixels = event["saturated_pix"].decode().strip("()").split(")(")
+            # 3 x 2 pixels, unless the event goes over the edge of the detector
+            if event["spectral_pix"] + 2 < n_pix and event["spatial_pix"] + 1 < n_pix:
+                assert len(pixels) == 6
+                n_whole += 1
+            listed.update(tuple(int(v) for v in p.split(",")) for p in pixels)
+        assert n_whole > 0
+        assert listed == {(x, y) for y, x in hit.tolist()}
+
+    def test_pnl_horner_matches_direct_polynomial(self, test_data_dir):
+        """Horner evaluation matches direct power sum for order 1, order 5 and empty map."""
+        rng = np.random.default_rng(17)
+        data = rng.uniform(0.0, 1e4, size=(6, 4, 5))
+        for order in (0, 1, 5):
+            pnl_map = rng.uniform(0.0, 1e-6, size=(order, 4, 5))
+            if order > 0:
+                pnl_map[0] = 1.0
+            with SetOutput(str(test_data_dir / f"pnl_o{order}.h5")).use(
+                cache=True
+            ) as out:
+                se = Counts(
+                    spectral=np.arange(5),
+                    data=data.copy(),
+                    shape=data.shape,
+                    cached=True,
+                    output=out,
+                    dataset_name="SubExposures",
+                    output_path=None,
+                    dtype=np.float64,
+                )
+                ApplyPixelsNonLinearity()(subexposures=se, parameters={"map": pnl_map})
+                got = np.asarray(se.dataset)
+            expected = np.zeros_like(data)
+            for i in range(order):
+                expected += data ** (i + 1) * pnl_map[i]
+            np.testing.assert_allclose(got, expected, rtol=1e-14, atol=0.0)

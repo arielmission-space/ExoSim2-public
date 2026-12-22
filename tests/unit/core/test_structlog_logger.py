@@ -47,6 +47,26 @@ class TestExoSimLogger:
         log.log_runtime("step done")
         log.log_runtime_complete("all done")
 
+    def test_complete_runtime_counts_from_creation(self, monkeypatch):
+        """The total runtime is measured from the creation of the logger, not
+        from the last step logged with log_runtime."""
+        import types
+
+        import exosim.log.structlog_config as sc
+
+        clock = iter([10.0, 15.0, 18.0])
+        monkeypatch.setattr(
+            sc, "time", types.SimpleNamespace(perf_counter=lambda: next(clock))
+        )
+        log = ExoSimLogger("Timing")  # created at 10 s
+        logged = []
+        monkeypatch.setattr(log, "info", lambda message, **kw: logged.append(kw))
+
+        log.log_runtime("step done")  # at 15 s
+        log.log_runtime_complete("all done")  # at 18 s
+
+        assert logged == [{"runtime_seconds": 5.0}, {"total_runtime_seconds": 8.0}]
+
     def test_time_operation_success_path(self):
         log = ExoSimLogger("Op")
         with log.time_operation("processing", batch=10) as op:

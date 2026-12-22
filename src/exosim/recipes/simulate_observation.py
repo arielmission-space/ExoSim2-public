@@ -1,12 +1,8 @@
 import os
+import tempfile
 
 import exosim.log as log
-from exosim.plots import (
-    FocalPlanePlotter,
-    NDRsPlotter,
-    RadiometricPlotter,
-    SubExposuresPlotter,
-)
+from exosim.plots import products
 from exosim.utils import RunConfig
 from exosim.utils.timed_class import TimedClass
 
@@ -90,53 +86,48 @@ class SimulateObservation(TimedClass, log.Logger):
         )
 
     def main(self):
-        """Main method to run the full observation pipeline."""
+        """
+        Run the full observation pipeline.
+
+        The focal plane and the sub-exposures are written in a temporary folder
+        beside the output file, on the same disk, and removed at the end, also
+        when a recipe fails. Only the NDRs are kept, in ``output_file``.
+        """
         self.announce("Starting SimulateObservation pipeline")
+        out_dir = os.path.dirname(os.path.abspath(self.output_file))
+        with tempfile.TemporaryDirectory(prefix=".exosim-", dir=out_dir) as tmp:
+            focal_plane_file = os.path.join(tmp, "focal_plane.h5")
+            sub_exposures_file = os.path.join(tmp, "sub_exposures.h5")
+            self._run(focal_plane_file, sub_exposures_file)
+            self.info("Cleaning up temporary files")
+
+    def _run(self, focal_plane_file: str, sub_exposures_file: str) -> None:
         # create focal plane
-        CreateFocalPlane(self.options_file, "./test_common.h5")
-        # run focal plane plotter
+        CreateFocalPlane(self.options_file, focal_plane_file)
         if self.plots_dir is not None:
-            focal_plane_plotter = FocalPlanePlotter(input="./test_common.h5")
-            focal_plane_plotter.plot_focal_plane(time_step=0, scale="linear")
-            focal_plane_plotter.save_fig(f"{self.plots_dir}/focal_plane.png")
+            products.plot_focal_plane(focal_plane_file, self.plots_dir)
 
-        # Try to plot efficiency if data is available
+        # run radiometric model
+        RadiometricModel(self.options_file, focal_plane_file)
         if self.plots_dir is not None:
-            focal_plane_plotter.plot_efficiency()
-            focal_plane_plotter.save_fig(f"{self.plots_dir}/efficiency.png")
-
-        # # run radiometric model
-        RadiometricModel(self.options_file, "./test_common.h5")
-        # run radiometric plotter
-        if self.plots_dir is not None:
-            radiometric_plotter = RadiometricPlotter(input="./test_common.h5")
-            radiometric_plotter.plot_table(contribs=False)
-            radiometric_plotter.save_fig(f"{self.plots_dir}/radiometric.png")
-            radiometric_plotter.plot_apertures()
-            radiometric_plotter.save_fig(f"{self.plots_dir}/apertures.png")
+            products.plot_radiometric(focal_plane_file, self.plots_dir)
 
         # create Sub-Exposures
         CreateSubExposures(
-            input_file="./test_common.h5",
-            output_file="./test_se.h5",
+            input_file=focal_plane_file,
+            output_file=sub_exposures_file,
             options_file=self.options_file,
         )
-        # run Sub-Exposures plotter
         if self.plots_dir is not None:
-            sub_exposures_plotter = SubExposuresPlotter(input="./test_se.h5")
-            sub_exposures_plotter.plot(f"{self.plots_dir}/subexposures")
+            products.plot_subexposures(
+                sub_exposures_file, os.path.join(self.plots_dir, "subexposures")
+            )
 
         # create NDRs
         CreateNDRs(
-            input_file="./test_se.h5",
+            input_file=sub_exposures_file,
             output_file=self.output_file,
             options_file=self.options_file,
         )
-        # run NDRs plotter
         if self.plots_dir is not None:
-            ndrss_plotter = NDRsPlotter(input=self.output_file)
-            ndrss_plotter.plot(f"{self.plots_dir}/ndrs")
-
-        self.info("Cleaning up temporary files")
-        os.remove("./test_common.h5")
-        os.remove("./test_se.h5")
+            products.plot_ndrs(self.output_file, os.path.join(self.plots_dir, "ndrs"))

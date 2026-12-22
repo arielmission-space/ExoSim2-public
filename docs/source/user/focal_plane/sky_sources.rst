@@ -30,7 +30,7 @@ dictionary, storing the star name under the keyword `value`.
     options['value'] = 'HD 209458'
 
 The dictionary is then passed to the
-:class:`~exosim.tasks.parse.parseSource.ParseSource` task, which returns the
+:class:`~exosim.tasks.parse.parse_source.ParseSource` task, which returns the
 source :class:`~exosim.models.signal.Sed`.
 
 ExoSim supports three source types:
@@ -47,7 +47,7 @@ The source type is set with:
             <source_type> planck </source_type>
         </source>
 
-Depending on the type, :class:`~exosim.tasks.parse.parseSource.ParseSource` calls
+Depending on the type, :class:`~exosim.tasks.parse.parse_source.ParseSource` calls
 a different :class:`~exosim.tasks.task.Task`.
 
 .. _planck:
@@ -67,7 +67,7 @@ For a `planck` source, ExoSim needs some extra parameters:
         </source>
 
 The Planck star SED is created by
-:class:`~exosim.tasks.sed.createPlanckStar.CreatePlanckStar`. The star emission
+:class:`~exosim.tasks.sed.create_planck_star.CreatePlanckStar`. The star emission
 is modelled with :class:`astropy.modeling.physical_models.BlackBody`. The
 resulting SED is converted into :math:`W/m^2/sr/\mu m` and scaled by the solid
 angle :math:`\pi \left( \frac{R}{D} \right)^2`.
@@ -129,7 +129,7 @@ and give it the parameters it needs to pick the best-matching spectrum:
         </source>
 
 The Phoenix star SED is created by
-:class:`~exosim.tasks.sed.loadPhoenix.LoadPhoenix`. The Phoenix SED has units of
+:class:`~exosim.tasks.sed.load_phoenix.LoadPhoenix`. The Phoenix SED has units of
 :math:`W/m^2/\mu m` and is scaled by :math:`\left( \frac{R}{D} \right)^2`.
 
 .. _download_sed:
@@ -192,11 +192,11 @@ Custom star
 For a `custom` source, `ExoSim` uses a custom
 :class:`~exosim.tasks.task.Task` if `source_task` is present in the
 configuration file (see :ref:`Custom Tasks`), and otherwise the default
-:class:`~exosim.tasks.sed.loadCustom.LoadCustom`. The task loads a custom SED
+:class:`~exosim.tasks.sed.load_custom.LoadCustom`. The task loads a custom SED
 from a file and scales it by the solid angle
 :math:`\pi \left( \frac{R}{D} \right)^2`.
 
-The default :class:`~exosim.tasks.sed.loadCustom.LoadCustom` needs the name of
+The default :class:`~exosim.tasks.sed.load_custom.LoadCustom` needs the name of
 the file that holds the :class:`~exosim.models.signal.Sed` to use.
 
 .. code-block:: xml
@@ -256,10 +256,10 @@ Create your own source
 
 You can also build your own source with a customizable
 :class:`~exosim.tasks.task.Task` (see :ref:`Custom Tasks`). The entry point is
-:class:`~exosim.tasks.sed.createCustomSource.CreateCustomSource`.
+:class:`~exosim.tasks.sed.create_custom_source.CreateCustomSource`.
 
 As an example, here is the default
-:class:`~exosim.tasks.sed.createCustomSource.CreateCustomSource` task. To enable
+:class:`~exosim.tasks.sed.create_custom_source.CreateCustomSource` task. To enable
 it, write the following in your `.xml` file:
 
 .. code-block:: xml
@@ -277,7 +277,7 @@ it, write the following in your `.xml` file:
 The `source_task` keyword tells the code which
 :class:`~exosim.tasks.task.Task` to use, and here it is the default one. If you
 write your own version, put the path to your script in this keyword. The default
-:class:`~exosim.tasks.sed.createCustomSource.CreateCustomSource` task simply
+:class:`~exosim.tasks.sed.create_custom_source.CreateCustomSource` task simply
 creates a Planck star from the input parameters.
 
 Outputs: prepare the sources
@@ -302,7 +302,7 @@ as
 
 The wavelength grid to use comes from the :ref:`wavelength grid`.
 
-We then use the :class:`~exosim.tasks.parse.parseSource.ParseSource` task to
+We then use the :class:`~exosim.tasks.parse.parse_source.ParseSource` task to
 produce the :class:`~exosim.models.signal.Sed`. The result is a dictionary keyed
 by star name, with :class:`~exosim.models.signal.Sed` objects as values.
 
@@ -369,7 +369,7 @@ The parsed dictionary is then:
                                         },})
 
 This dictionary is passed to
-:class:`~exosim.tasks.parse.parseSource.ParseSources` to produce the
+:class:`~exosim.tasks.parse.parse_source.ParseSources` to produce the
 :class:`~exosim.models.signal.Sed`:
 
 .. code-block:: python

@@ -1,10 +1,5 @@
-import logging
-import os
-
-import exosim.plots as plots
 from exosim import __version__ as version
-
-logger = logging.getLogger("exosim")
+from exosim.plots import products
 
 
 def main() -> None:
@@ -86,30 +81,19 @@ def main() -> None:
 
     if args.focal:
         time = args.time_step
-        scale = args.plot_scale
-        focal_plane_plotter = plots.FocalPlanePlotter(input=args.input)
-        focal_plane_plotter.plot_focal_plane(time_step=time, scale=scale)
-        fig_name = os.path.join(args.output, f"focal_plane_{time}.png")
-        focal_plane_plotter.save_fig(fig_name)
-
-        focal_plane_plotter.plot_efficiency()
-        fig_name = os.path.join(args.output, "efficiency.png")
-        focal_plane_plotter.save_fig(fig_name)
+        products.plot_focal_plane(
+            args.input,
+            args.output,
+            time_step=time,
+            scale=args.plot_scale,
+            focal_plane_name=f"focal_plane_{time}.png",
+        )
 
     if args.radiometric:
-        radiometric_plotter = plots.RadiometricPlotter(input=args.input)
-        radiometric_plotter.plot_table()
-        fig_name = os.path.join(args.output, "radiometric.png")
-        radiometric_plotter.save_fig(fig_name)
-
-        radiometric_plotter.plot_apertures()
-        fig_name = os.path.join(args.output, "apertures.png")
-        radiometric_plotter.save_fig(fig_name)
+        products.plot_radiometric(args.input, args.output)
 
     if args.subexposures:
-        sub_exposures_plotter = plots.SubExposuresPlotter(input=args.input)
-        sub_exposures_plotter.plot(args.output)
+        products.plot_subexposures(args.input, args.output)
 
     if args.ndrs:
-        ndrs_plotter = plots.NDRsPlotter(input=args.input)
-        ndrs_plotter.plot(args.output)
+        products.plot_ndrs(args.input, args.output)
