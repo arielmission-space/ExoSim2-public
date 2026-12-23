@@ -773,7 +773,7 @@ def debug_enabled() -> bool:
     Building a debug message can cost more than the work around it, when it
     formats a large array, so code that would format one can ask first.
     Debug messages pass only if structlog is configured at the DEBUG level:
-    :func:`set_log_level` with logger prefixes configures it above DEBUG and
+    :func:`~exosim.log.set_log_level` with logger prefixes configures it above DEBUG and
     filters by prefix afterwards, so in that case this returns ``False`` too.
 
     Returns
@@ -842,7 +842,8 @@ def with_logger(func: Callable) -> Callable:
     The logger will be passed as a keyword argument 'logger' to the decorated function.
     If the function already receives a logger parameter, it will be used as-is.
 
-    Usage:
+    Usage::
+
         @with_logger
         def my_function(x, y, logger=None):
             logger.info("Processing data", x=x, y=y)

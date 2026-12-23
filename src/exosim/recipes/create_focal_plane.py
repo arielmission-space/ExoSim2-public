@@ -284,7 +284,7 @@ class CreateFocalPlane(TimedClass, log.Logger):
             dictionary containing :class:`~exosim.models.signal.Sed`
         pointing: (:class:`astropy.units.Quantity`, :class:`astropy.units.Quantity`) (optional)
             telescope pointing direction, expressed ad a tuple of RA and DEC in degrees. Default is ``None``
-        out: :class:`~exosim.output.output.OutputGroup (optional)`
+        out: :class:`~exosim.output.output.OutputGroup` (optional)
             output group
 
         """

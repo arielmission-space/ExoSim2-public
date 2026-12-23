@@ -74,7 +74,7 @@ def start_recipe(recipe, art, options_file, output_file=None, copy_inputs=True):
     It prints ``art``, logs the :class:`~exosim.utils.run_config.RunConfig`
     settings, announces the start, empties the list of configuration files, loads
     the configuration, applies its ``random_seed`` (see
-    :meth:`~exosim.utils.run_config.RunConfig.apply_config_seed`) and, if
+    :meth:`~exosim.utils.run_config.RunConfigInit.apply_config_seed`) and, if
     ``copy_inputs`` is True and there is an output file, copies the configuration
     files next to it.
 

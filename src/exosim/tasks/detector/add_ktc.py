@@ -15,7 +15,7 @@ class AddKTC(Task):
     and it adds it to the sub-exposures of the same ramp.
     If an output group is provided, it saves all the random seeds used.
 
-    Every offset map is drawn from :attr:`RunConfig.random_generator`, so the
+    Every offset map is drawn from :attr:`RunConfig.random_generator <exosim.utils.run_config.RunConfigInit.random_generator>`, so the
     result depends only on ``RunConfig.random_seed``: two runs with the same
     seed give the same sub-exposures.
 
@@ -98,7 +98,7 @@ class AddKTC(Task):
 
         A ramp starts at every sub-exposure whose state differs from the one
         before it. The maps are drawn here, from
-        :attr:`RunConfig.random_generator`, and not inside :meth:`add_offset`:
+        :attr:`RunConfig.random_generator <exosim.utils.run_config.RunConfigInit.random_generator>`, and not inside :meth:`add_offset`:
         numba has its own random generator, which ``RunConfig.random_seed``
         does not set, so maps drawn there changed from run to run.
 

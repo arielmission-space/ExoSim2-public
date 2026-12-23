@@ -44,7 +44,7 @@ class LoadOpticalElement(Task):
 
     Raises
     ------
-    TypeError:
+    TypeError
         if the outputs are not the right :class:`~exosim.models.signal.Signal` subclasses
 
 

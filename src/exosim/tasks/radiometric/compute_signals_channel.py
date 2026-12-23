@@ -16,9 +16,9 @@ class ComputeSignalsChannel(Task):
 
     Raises
     --------
-    TypeError:
+    TypeError
         if the output is not :class:`~astropy.units.Quantity`
-    UnitsError:
+    astropy.units.UnitsError
         wrong output units
 
     Notes

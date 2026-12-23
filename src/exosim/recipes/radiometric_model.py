@@ -429,12 +429,12 @@ class RadiometricModel(CreateFocalPlane):
         Radiometric pipeline to run for a single target with an already
         produced focal plane. The involved steps are:
 
-        1. creation of the wavelength table with :func:`~exosim.recipes.radiometric_model.RadiometricModel.create_table`;
+        1. creation of the wavelength table with :func:`~exosim.tasks.radiometric.utils.create_table.create_table`;
         2. estimation of the apertures sizes and number of pixels involved with :func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_apertures`;
         3. estimation of the signals in the apertures for the sub foregrounds, if any: :func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_sub_foregrounds_signals`;
         4. estimation of the total foreground signal in the apertures:  :func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_foreground_signals`;
         5. estimation of the source focal plane signal in the aperture: :func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_source_signals`;
-        6. estimation of the saturation time in the channel: :func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_saturation`;
+        6. estimation of the saturation time in the channel: :func:`~exosim.tasks.radiometric.utils.compute_saturation.compute_saturation`;
 
         The pipeline will update the `table` attribute.
         """
@@ -455,9 +455,9 @@ class RadiometricModel(CreateFocalPlane):
         Radiometric pipeline to run starting from a radiometric table with already estimated signals.
         It computes the noise.
 
-        1. estimation of the multiaccum factors :func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_multiaccum`;
-        2. estimation shot noise :func:`~exosim.recipes.radiometric_model.RadiometricModel.compute_photon_noise`;
-        3. update total noise :func:`~exosim.recipes.radiometric_model.RadiometricModel.update_total_noise`
+        1. estimation of the multiaccum factors :func:`~exosim.tasks.radiometric.utils.compute_multiaccum.compute_multiaccum`;
+        2. estimation shot noise :func:`~exosim.tasks.radiometric.utils.compute_photon_noise.compute_photon_noise`;
+        3. update total noise :func:`~exosim.tasks.radiometric.utils.update_total_noise.update_total_noise`
 
         The pipeline will update the `table` attribute.
         """
@@ -647,7 +647,8 @@ class RadiometricModel(CreateFocalPlane):
     def rebin_efficiencies(self, channels_path=None) -> None:
         """
         Rebins the efficiencies in the radiometric table to match the wavelength bins.
-        It uses :class:`~exosim.tasks.radiometric.rebin_efficiencies.RebinEfficiencies` by default.
+        The transmission and the quantum efficiency are interpolated from the
+        efficiency and responsivity of each channel in the output file.
         """
 
         self.info("Rebinning efficiencies to match wavelength bins")

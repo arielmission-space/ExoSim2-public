@@ -545,8 +545,8 @@ class DownloadSed(Task):
             server.  The parameter grid is hardcoded; only ``astropy`` and
             ``numpy`` are required.
 
-        * Any SVO model name (``"bt-settl"``, ``"bt-settl-cifist"`,
-            ``"bt-nextgen-agss2009"``, ``"nextgen"`, ...) - files are fetched from
+        * Any SVO model name (``"bt-settl"``, ``"bt-settl-cifist"``,
+            ``"bt-nextgen-agss2009"``, ``"nextgen"``, ...) - files are fetched from
             the Spanish Virtual Observatory using stdlib ``urllib``; no extra
             packages are needed.
 

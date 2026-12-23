@@ -12,6 +12,51 @@ Unreleased changes live as fragments in ``changelog.d/`` and are merged here by
 
 .. scriv-insert-here
 
+.. _changelog-2.5.1:
+
+[2.5.1_] - Foregrounds with more than one thread
+================================================
+
+**Results that change.** Only those computed with more than one thread
+(``--nThreads`` or ``n_job`` greater than 1), where a foreground could be wrong by a
+large factor. Make those focal planes again, with the files that come from them.
+
+**What may need a change in your code.** A script that reads ``jit_indexes`` from the
+sub-exposure or NDR files stops working: see below where to find the same steps.
+
+Removed
+-------
+
+- **The sub-exposure and NDR files no longer contain** ``jit_indexes``. It listed
+  the jitter steps of each sub-exposure, one dataset for each of them, and
+  nothing in ExoSim read it. In the example the datasets go from about 10,600 to
+  300, and each file is 46 MB smaller; all the others are the same as before. The
+  steps of a sub-exposure go from ``ndr_start_cumulative_sequence`` to
+  ``ndr_end_cumulative_sequence``, not included, which are still in
+  ``instantaneous_readout_params`` of the sub-exposure file. Files written by
+  earlier versions can still be used to create the NDRs.
+
+Fixed
+-----
+
+- Foregrounds: with more than one thread (``--nThreads`` or ``n_job`` greater
+  than 1), a foreground could be multiplied by the solid angle of another surface
+  of the path, and be wrong by a large factor. It happened at random, in all the
+  versions since 2.0.0-alpha.26. The focal planes made with more than one thread
+  should be made again, with the files that come from them. With one thread, the
+  default, the results do not change.
+
+- Documentation: the API pages have their links to numpy, astropy, h5py and
+  photutils again. ``conf.py`` tested the address of each index in a way that
+  Read the Docs refuses, and left out the ones it could not reach. The links to
+  the ExoSim classes work also when the code uses a shorter name, such as
+  ``exosim.log.Logger``, and the wrong names in the docstrings are corrected.
+
+- Changelog: corrected the versions affected by two bugs. The transit light
+  curves computed with more than one thread could be wrong since 2.0.0-dev17,
+  not since 2.2.0 (fixed in 2.4.3). The flux lost in the first and last pixel of
+  a channel concerns only the versions from 2.2.5 to 2.4.3.
+
 .. _changelog-2.5.0:
 
 [2.5.0_] - Detector edges, seeds and speed
@@ -23,7 +68,8 @@ gave no error, only a wrong number, so read the two lists below before upgrading
 **Results that change.** Consider repeating the simulations that depend on:
 
 - the first and last pixel of a channel, which lost about 4.5% of the target's
-  flux in the sub-exposures inside the window of the transit model;
+  flux in the sub-exposures inside the window of the transit model (only with
+  the versions from 2.2.5 to 2.4.3);
 - apertures that sum a whole row or column, or centred on the PSF of a detector
   with an odd number of pixels;
 - analytic Airy PSFs (tens of ppm), time-dependent PSFs, PAOS PSFs interpolated
@@ -358,7 +404,9 @@ Fixed
   in the first and last pixel of each channel, also out of transit, and the
   transit depth there was wrong. The convolution is now normalised by the
   kernel weight on the detector (``convolve_intrapixel``). The other pixels are
-  unchanged bit for bit.
+  unchanged bit for bit. The loss was there from 2.2.5, when the pixel response
+  started to extend over the neighbouring pixels: before, it covered one pixel
+  only and no flux was lost.
 
 - With an analytic PSF, ``psf/norm`` in the focal plane file was the PSF summed
   over time and wavelength (an image). It now holds the energy of each PSF, one
@@ -491,8 +539,10 @@ Fixed
   the transit depth was off by up to about 1000 ppm, depending on how much the
   radius changes. We did not see it with ``quadratic`` limb darkening, but the
   code was the same. Light curves computed with one thread do not change; those
-  computed with more threads since 2.2.0 should be made again if the planet
-  radius or the limb darkening change with wavelength.
+  computed with more threads since 2.0.0-dev17 (February 2025) should be made
+  again if the planet radius or the limb darkening change with wavelength.
+  Versions up to 2.0.0-rc2 computed one wavelength at a time and are not
+  affected.
 - ``AddKTC`` draws the offset of every ramp from ``RunConfig.random_generator``.
   The ramps starting inside a chunk took their offset from numba's own random
   generator, which the seed does not set, so two runs with the same seed gave
@@ -1415,6 +1465,8 @@ Cleaned repository
 .. _2.4.3: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.4.3
 
 .. _2.5.0: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.5.0
+
+.. _2.5.1: https://github.com/arielmission-space/ExoSim2.0/releases/tag/v2.5.1
 
 .. _keepachangelog: https://keepachangelog.com/en/1.0.0/
 .. _semver: https://semver.org/spec/v2.0.0.html

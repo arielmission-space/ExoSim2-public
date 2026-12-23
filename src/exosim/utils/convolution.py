@@ -162,8 +162,8 @@ def fast_convolution(im, delta_im, ker, delta_ker):
 
     References
     ----------
-    .. [1] Brigham, E.O. "Fast Fourier Transform and Its Applications", 1988
-    .. [2] Press, W.H. et al. "Numerical Recipes", Ch. 13: Fourier and Spectral Methods
+    - Brigham, E.O. "Fast Fourier Transform and Its Applications", 1988
+    - Press, W.H. et al. "Numerical Recipes", Ch. 13: Fourier and Spectral Methods
     """
     # Handle different sampling rates by resampling kernel to match image grid
     if not np.isclose(delta_im, delta_ker, rtol=1e-10):

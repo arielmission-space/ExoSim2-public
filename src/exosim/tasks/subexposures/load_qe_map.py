@@ -17,7 +17,7 @@ class LoadQeMap(Task):
 
     Raises
     ------
-    TypeError:
+    TypeError
         if the output is not a :class:`~exosim.models.signal.Signal` class
 
 

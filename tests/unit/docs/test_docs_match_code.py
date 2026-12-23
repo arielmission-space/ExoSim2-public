@@ -6,7 +6,8 @@ nobody notices until a user copies the example. These tests read the pages of
 ``docs/source`` (without the changelog, which describes older versions, and the
 generated API pages) and the README, and look for:
 
-- cross-references to ExoSim classes, functions and modules that do not exist;
+- cross-references to ExoSim classes, functions and modules that do not exist,
+  also in the docstrings of the code;
 - Python examples that do not compile, import a name that is not there or pass
   an argument the task or the function does not take;
 - ``exosim`` commands with an unknown option;
@@ -324,6 +325,15 @@ def test_cross_references_exist():
         f"{page}: {problem}"
         for page, text in pages().items()
         for problem in reference_problems(text)
+    ]
+    assert not problems, report(problems)
+
+
+def test_cross_references_in_the_docstrings_exist():
+    problems = [
+        f"{path.relative_to(REPO)}: {problem}"
+        for path in sorted((REPO / "src" / "exosim").rglob("*.py"))
+        for problem in reference_problems(path.read_text(encoding="utf-8"))
     ]
     assert not problems, report(problems)
 

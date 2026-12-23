@@ -18,9 +18,9 @@ class EstimateSpectralBinning(Task):
 
     Raises
     --------
-    TypeError:
+    TypeError
         if the output is not :class:`~astropy.table.QTable`
-    KeyError:
+    KeyError
         if a column is missing in the output :class:`~astropy.table.QTable`
 
     Notes
@@ -85,7 +85,7 @@ class EstimateSpectralBinning(Task):
 
         Raises
         --------
-        AttributeError:
+        AttributeError
             if the channel type is not `spectrometer` or `photometer`
         """
         if parameters["type"].lower() == "spectrometer":

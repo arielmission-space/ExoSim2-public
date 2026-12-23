@@ -199,13 +199,6 @@ class PrepareInstantaneousReadOut(Task):
                 / osf
                 * u.pix
             )
-            jit_indexes = []
-            for start, stop in zip(
-                ndr_start_cumulative_sequence,
-                ndr_end_cumulative_sequence,
-                strict=False,
-            ):
-                jit_indexes.append(np.arange(start, stop).astype(int))
             self.store_dict.update(
                 {
                     "y_jit": y_jit / osf * u.pix,
@@ -214,7 +207,6 @@ class PrepareInstantaneousReadOut(Task):
                     "x_jit_averaged": x_jit_ave,
                     "spe_jit_averaged": spe_jit_ave,
                     "spa_jit_averaged": spa_jit_ave,
-                    "jit_indexes": {"se": jit_indexes},
                     "mag": mag,
                     "effective_osf": osf * mag,
                 }

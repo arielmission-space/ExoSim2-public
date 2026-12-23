@@ -4,25 +4,32 @@ ExoSim 2.0 Modern Structured Logging
 This module provides structured logging capabilities for ExoSim 2.0 using structlog.
 
 Key Features:
+
 - Structured JSON logs for production environments
 - Human-readable colored logs for development
 - Automatic context binding (class names, execution time, metadata)
 - Performance metrics and operation timing
 - Environment-based configuration
 
-Usage:
+Usage::
+
     class MyTask(Task):
         def execute(self):
             # Context binding
-            logger = self.bind(instrument="ARIEL", simulation_id="sim_001")
+            logger = self.bind(
+                instrument="ARIEL", simulation_id="sim_001"
+            )
             logger.info("Simulation started")
 
             # Performance timing
-            with self.time_operation("focal_plane_generation", channels=4):
+            with self.time_operation(
+                "focal_plane_generation", channels=4
+            ):
                 # ... simulation logic ...
                 pass
 
-Environment Variables:
+Environment Variables::
+
     EXOSIM_LOG_LEVEL: Set log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
     EXOSIM_DEV_MODE: Enable development mode with colors (true/false)
     EXOSIM_JSON_LOGS: Enable JSON structured output (true/false)

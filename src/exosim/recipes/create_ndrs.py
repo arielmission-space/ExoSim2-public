@@ -348,7 +348,7 @@ class CreateNDRs(TimedClass, log.Logger):
         -------
         :class:`exosim.models.signal.Counts`
             NDRs signal class
-        :class:`exosim.output.hdf5.h5df.HDF5OutputGroup`
+        :class:`exosim.output.hdf5.hdf5.HDF5OutputGroup`
             output group
         """
 
@@ -369,7 +369,6 @@ class CreateNDRs(TimedClass, log.Logger):
                 "spa_jit_averaged",
                 "y_jit",
                 "x_jit",
-                "jit_indexes",
                 "y_jit_averaged",
                 "x_jit_averaged",
                 "effective_osf",

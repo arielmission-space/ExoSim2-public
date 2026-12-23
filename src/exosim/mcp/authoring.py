@@ -64,7 +64,7 @@ def draft_configuration(
         If the draft file exists and ``overwrite`` is false.
     ValueError
         If an override sets a path outside the sandbox or points a task at a
-        Python file while execution is disabled (see :func:`_check_override`).
+        Python file while execution is disabled (see ``_check_override``).
     """
     key = pipeline.lower()
     example = _EXAMPLE_FOR_PIPELINE.get(key)

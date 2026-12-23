@@ -25,8 +25,16 @@ class SimulateObservation(TimedClass, log.Logger):
 
     Parameters
     ----------
-    The class accepts various parameters via its initializer, including options file path,
-    output file path, number of jobs, random seed, and an optional plots directory.
+    options_file: str
+        Path to the options file.
+    output_file: str
+        Path to the output file. This will contain the final NDRs.
+    plots_dir: str, optional
+        Directory to save the plots. If None, no plots are saved. Default is None.
+    n_job: int, optional
+        Number of parallel jobs to run. Default is 1.
+    random_seed: int, optional
+        Random seed for reproducibility. Default is None.
 
     Attributes
     ----------

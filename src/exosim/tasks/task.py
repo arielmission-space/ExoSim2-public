@@ -9,14 +9,14 @@ class Task(TimedClass, metaclass=ABCMeta):
     *Abstract class*
 
     Base class for tasks. A task declares its inputs in ``__init__`` with
-    :meth:`add_task_param`, does its work in :meth:`execute` and returns the
-    result with :meth:`set_output`. Calling the task with keyword arguments runs
-    :meth:`execute` and returns the output.
+    :meth:`~exosim.tasks.task.Task.add_task_param`, does its work in :meth:`~exosim.tasks.task.Task.execute` and returns the
+    result with :meth:`~exosim.tasks.task.Task.set_output`. Calling the task with keyword arguments runs
+    :meth:`~exosim.tasks.task.Task.execute` and returns the output.
 
-    A subclass must define :meth:`execute`: without it, creating the task raises
+    A subclass must define :meth:`~exosim.tasks.task.Task.execute`: without it, creating the task raises
     :class:`TypeError`. Calling ``super().__init__()`` in the ``__init__`` of a
     subclass is not needed, and when it is there, before or after
-    :meth:`add_task_param`, the parameters are kept.
+    :meth:`~exosim.tasks.task.Task.add_task_param`, the parameters are kept.
 
     Examples
     --------

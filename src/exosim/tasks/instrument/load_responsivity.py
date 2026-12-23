@@ -29,10 +29,10 @@ class LoadResponsivity(Task):
 
     Raises
     ------
-    TypeError:
+    TypeError
         if the output is not a :class:`~exosim.models.signal.Signal` class
 
-    UnitConversionError
+    astropy.units.UnitConversionError
         if the output has not the right units (counts/Joule)
 
     Notes

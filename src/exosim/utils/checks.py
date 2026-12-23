@@ -67,7 +67,7 @@ def check_units(input_data, desired_units, calling_class=None, force=False):
 
     Raises
     ------
-    UnitConversionError
+    astropy.units.UnitConversionError
         if it cannot convert the original units into the desired ones
     """
 

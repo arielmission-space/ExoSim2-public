@@ -16,7 +16,7 @@ class LoadPixelsNonLinearityMap(Task):
 
     Raises
     ------
-    KeyError:
+    KeyError
         if the output do not have the `map` key
 
     Notes

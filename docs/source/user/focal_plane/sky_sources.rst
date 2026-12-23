@@ -170,7 +170,7 @@ Use the ``model_name`` parameter to select a different backend or SVO grid.
 .. note::
 
     You can retrieve the list of models available on the Spanish Virtual
-    Observatory dynamically using :func:`get_svo_models`::
+    Observatory dynamically using :func:`~exosim.tasks.sed.download_sed.get_svo_models`::
 
         >>> from exosim.tasks.sed.download_sed import get_svo_models
         >>> get_svo_models()

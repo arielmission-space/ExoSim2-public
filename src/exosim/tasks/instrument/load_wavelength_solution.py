@@ -10,15 +10,15 @@ class LoadWavelengthSolution(Task):
 
     Returns
     --------
-    :class:`~astropy.table.Qtable`
+    :class:`~astropy.table.QTable`
         wavelength solution table
 
     Raises
     -------
-    TypeError:
+    TypeError
         if the output is not a :class:`~astropy.table.QTable` class
 
-    UnitsError
+    astropy.units.UnitsError
         if the output has not the right units (micron) in every column
 
     Notes
@@ -58,7 +58,7 @@ class LoadWavelengthSolution(Task):
 
     def model(self, parameters):
         """
-        It loads the Wavelength, X and Y columns from a file and it stores them into a class:`~astropy.table.Qtable` class
+        It loads the Wavelength, X and Y columns from a file and it stores them into a :class:`~astropy.table.QTable` class
 
         Parameters
         ----------
@@ -68,7 +68,7 @@ class LoadWavelengthSolution(Task):
 
         Returns
         --------
-        :class:`~astropy.table.Qtable`
+        :class:`~astropy.table.QTable`
             wavelength solution table
 
         """

@@ -18,7 +18,7 @@ def compute_saturation(
     """
     Computes and adds saturation metrics to the radiometric table for each channel.
 
-    This function uses :class:`~exosim.tasks.radiometric.SaturationChannel`
+    This function uses :class:`~exosim.tasks.radiometric.saturation_channel.SaturationChannel`
     to determine, for each channel, the time to saturation, the integration time,
     and the maximum and minimum signal levels within each spectral bin.
     It also computes the frame time for each channel using the appropriate frame time task.

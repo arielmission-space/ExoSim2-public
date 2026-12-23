@@ -13,16 +13,16 @@ class EstimatePointingJitter(Task):
 
     Returns
     --------
-    :class:`~astropy.units.Quantity`,
-        pointing jitter in the spatial and spectral direction expressed in units of :math:`deg`.
     :class:`~astropy.units.Quantity`
-        pointing jitter in the spatial and spectral direction expressed in units of :math:`deg`.
+        pointing jitter in the spatial direction expressed in units of :math:`deg`.
     :class:`~astropy.units.Quantity`
-        pointing jitter in the spatial and spectral direction expressed in units of :math:`deg`.
+        pointing jitter in the spectral direction expressed in units of :math:`deg`.
+    :class:`~astropy.units.Quantity`
+        pointing jitter timeline expressed in units of :math:`s`.
 
     Raises
     ------
-    TypeError:
+    TypeError
         if the output is not a :class:`~astropy.units.Quantity` class
 
     Notes
@@ -95,9 +95,9 @@ class EstimatePointingJitter(Task):
         --------
         :class:`~astropy.units.Quantity`
             pointing jitter in the spatial direction expressed in units of :math:`deg`.
-         :class:`~astropy.units.Quantity`)
+        :class:`~astropy.units.Quantity`
             pointing jitter in the spectral direction expressed in units of :math:`deg`.
-         :class:`~astropy.units.Quantity`)
+        :class:`~astropy.units.Quantity`
             pointing jitter timeline expressed in units of :math:`s`.
         """
         jitter_time_step = check_units(

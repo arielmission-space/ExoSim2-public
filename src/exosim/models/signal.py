@@ -230,7 +230,7 @@ class Signal(log.Logger):
         dtype,
     ) -> CachedData:  # type: ignore
         """
-        If cached option is enable, this function initializes a :class:`~exosim.modules.utils.cached_data.CachedData` class.
+        If cached option is enable, this function initializes a :class:`~exosim.models.utils.cached_data.CachedData` class.
         """
         cached_data = CachedData(
             axis0=shape[0],

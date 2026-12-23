@@ -34,9 +34,9 @@ class LoadPsfPaos(load_psf.LoadPsf):
     unphysical PSFs. This is exact for the diffraction pattern and keeps the aberrations of the edge wavelength.
     Then, the PSF cube is repeated on the temporal axis, because no temporal variation is considered in this Task.
 
-    The reading of the file is kept apart from the resampling, in three methods: :meth:`_psf_keys` lists the
+    The reading of the file is kept apart from the resampling, in three methods: ``_psf_keys`` lists the
     wavelength entries of the file, :meth:`load_wl_sampled` gives the wavelength of one entry and
-    :meth:`_read_image` its intensity image with the sample pitch of each array axis. A loader for another file
+    ``_read_image`` its intensity image with the sample pitch of each array axis. A loader for another file
     layout (for example an ensemble of PSFs of which one is chosen) subclasses this task and replaces only these
     three, keeping the flux-conserving resampling, the wavelength interpolation and the PRF tabulation.
 
@@ -143,7 +143,7 @@ class LoadPsfPaos(load_psf.LoadPsf):
         Parameters
         ----------
         wl: str
-            wavelength entry, one of :meth:`_psf_keys`
+            wavelength entry, one of ``_psf_keys``
         data: :class:`h5py.File`
             opened PSF file
         parameters: dict

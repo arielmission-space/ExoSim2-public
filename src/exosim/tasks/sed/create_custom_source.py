@@ -17,7 +17,7 @@ class CreateCustomSource(Task):
 
     Raises
     ------
-    TypeError:
+    TypeError
         if the output is not a :class:`~exosim.models.signal.Sed` class
 
     Notes

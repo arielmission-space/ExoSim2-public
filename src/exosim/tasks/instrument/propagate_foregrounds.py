@@ -9,7 +9,7 @@ from .compute_solid_angle import ComputeSolidAngle
 
 class PropagateForegrounds(Task):
     """
-    it propagates the foreground though the channel.
+    it propagates the foreground through the channel.
 
     Returns
     -------
@@ -40,32 +40,45 @@ class PropagateForegrounds(Task):
         parameters = self.get_task_param("parameters")
         responsivity = self.get_task_param("responsivity")
 
-        computeSolidAngle = ComputeSolidAngle()
-        Parallel(n_jobs=RunConfig.n_job, require="sharedmem")(
-            delayed(self._computation_model)(
-                rad,
-                computeSolidAngle,
-                parameters,
-                light_path[rad].metadata,
-                responsivity,
-                light_path,
+        # A task keeps its input and its output in itself, so one object cannot be used
+        # by several threads: the solid angles are computed before starting them.
+        compute_solid_angle = ComputeSolidAngle()
+        solid_angles = {
+            rad: compute_solid_angle(
+                parameters=parameters, other_parameters=light_path[rad].metadata
             )
-            for rad in [k for k in light_path if "radiance" in k]
+            for rad in light_path
+            if "radiance" in rad
+        }
+        Parallel(n_jobs=RunConfig.n_job, require="sharedmem")(
+            delayed(self._propagate)(rad, solid_angle, responsivity, light_path)
+            for rad, solid_angle in solid_angles.items()
         )
 
         self.set_output(light_path)
 
-    def _computation_model(
-        self,
-        rad,
-        computeSolidAngle,
-        parameters,
-        other_parameters,
-        responsivity,
-        light_path,
-    ):
-        solid_angle = computeSolidAngle(
-            parameters=parameters, other_parameters=other_parameters
-        )
+    def _propagate(self, rad, solid_angle, responsivity, light_path):
+        """Turn a radiance of the path into the signal on the detector, in place.
+
+        The radiance is multiplied by the responsivity and by the solid angle seen by
+        a pixel times the pixel area.
+
+        Parameters
+        ----------
+        rad: str
+            key of the radiance in ``light_path``.
+        solid_angle: :class:`~astropy.units.Quantity`
+            solid angle times pixel area, from
+            :class:`~exosim.tasks.instrument.compute_solid_angle.ComputeSolidAngle`.
+        responsivity: :class:`~exosim.models.signal.Signal`
+            channel responsivity.
+        light_path: `~collections.OrderedDict`
+            radiances and efficiencies of the path.
+
+        Raises
+        ------
+        astropy.units.UnitConversionError
+            if the result is not in counts per second and micron.
+        """
         light_path[rad] *= solid_angle * responsivity
         light_path[rad].to(u.ct / u.s / u.um)

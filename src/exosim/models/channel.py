@@ -441,7 +441,7 @@ class Channel(log.Logger):
     @property
     def psf_population(self) -> str:
         """
-        How the focal plane is populated: ``"prf"`` (default, pixel response
+        Way the focal plane is populated, ``"prf"`` (default, pixel response
         function) or ``"sampled"`` (monochromatic point-sampled PSFs followed by
         the IRF), from ``<psf><population>``.
 

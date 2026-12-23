@@ -18,7 +18,7 @@ class CreateOversampledIntrapixelResponseFunction(CreateIntrapixelResponseFuncti
 
         Estimate the detector pixel response function with the prescription of
         Barron et al., PASP, 119, 466-475 (2007).
-        As in :class:`CreateIntrapixelResponseFunction` the response is sampled
+        As in :class:`~exosim.tasks.instrument.create_intrapixel_response_function.CreateIntrapixelResponseFunction` the response is sampled
         over the pixel and its neighbours (diffusion tails) and normalised to
         sum ``osf**2``.
 

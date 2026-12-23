@@ -55,7 +55,7 @@ class LoadPhoenix(Task):
 
     Raises
     --------
-        InputError
+        OSError
             if neither `filename` or `path` are given.
         KeyError
             if a needed parameter is missing in the user inputs.

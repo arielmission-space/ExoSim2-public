@@ -6,6 +6,7 @@ import sys
 current_dir = os.path.dirname(__file__)
 target_dir = os.path.abspath(os.path.join(current_dir, "../../src"))  # Added /src
 sys.path.insert(0, target_dir)
+sys.path.insert(0, os.path.join(current_dir, "_ext"))
 
 # -- Project information -----------------------------------------------------
 from datetime import date
@@ -37,6 +38,7 @@ extensions = [
     "sphinx.ext.githubpages",
     "matplotlib.sphinxext.plot_directive",
     "autoapi.extension",
+    "api_links",  # local, in _ext
     "sphinx_design",  # Keep only sphinx_design, remove sphinx_panels
 ]
 # ------------------------------------------------------------------------------
@@ -96,52 +98,35 @@ autoapi_options = [
 # -----------------------------------------------------------------------------
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", "https://docs.python.org/3/objects.inv"),
-    "numpy": ("https://numpy.org/devdocs", "https://numpy.org/devdocs/objects.inv"),
-    "matplotlib": ("https://matplotlib.org", "https://matplotlib.org/objects.inv"),
+    "numpy": (
+        "https://numpy.org/doc/stable",
+        "https://numpy.org/doc/stable/objects.inv",
+    ),
+    "matplotlib": (
+        "https://matplotlib.org/stable",
+        "https://matplotlib.org/stable/objects.inv",
+    ),
     "scipy": (
         "https://docs.scipy.org/doc/scipy",
         "https://docs.scipy.org/doc/scipy/objects.inv",
     ),  # Use canonical base URL and explicit inventory to avoid redirects
     "astropy": (
-        "https://docs.astropy.org/en/latest/",
-        "https://docs.astropy.org/en/latest/objects.inv",
+        "https://docs.astropy.org/en/stable/",
+        "https://docs.astropy.org/en/stable/objects.inv",
     ),  # Updated to HTTPS
     "h5py": (
-        "https://docs.h5py.org/en/latest/",
-        "https://docs.h5py.org/en/latest/objects.inv",
+        "https://docs.h5py.org/en/stable/",
+        "https://docs.h5py.org/en/stable/objects.inv",
     ),
     "photutils": (
-        "https://photutils.readthedocs.io/en/stable/",
-        "https://photutils.readthedocs.io/en/stable/objects.inv",
+        "https://docs.astropy.org/projects/photutils/en/stable/",
+        "https://docs.astropy.org/projects/photutils/en/stable/objects.inv",
     ),
 }
 
-# Test remote inventories and remove entries that are unreachable to avoid
-# blocking the build when a remote site is slow or down.
-try:
-    from urllib.request import urlopen
-    from urllib.error import URLError, HTTPError
-
-    reachable = {}
-    for key, (base_url, inv_url) in list(intersphinx_mapping.items()):
-        test_url = inv_url or (base_url.rstrip("/") + "/objects.inv")
-        try:
-            with urlopen(test_url, timeout=5) as resp:
-                if resp.status == 200:
-                    reachable[key] = (base_url, test_url)
-                else:
-                    print(
-                        f"intersphinx: inventory for {key} returned status {resp.status}; skipping"
-                    )
-        except (URLError, HTTPError, Exception) as e:
-            print(
-                f"intersphinx: cannot reach inventory for {key} ({test_url}): {e}; skipping"
-            )
-
-    intersphinx_mapping = reachable
-except Exception:
-    # If urllib is not available for some reason, fall back to the original mapping.
-    pass
+# Sphinx leaves out an inventory that it cannot download, with a warning, and the
+# build goes on. Do not test the addresses here with urllib: Read the Docs
+# answers 403 to it, and the inventories hosted there would always be left out.
 # Avoid long stalls when a remote intersphinx inventory is slow or unreachable.
 # Value is seconds; set to a modest timeout to prevent blocking builds.
 intersphinx_timeout = 10

@@ -30,7 +30,7 @@ class EstimateApertures(Task):
 
     Raises
     --------
-    TypeError:
+    TypeError
         if the output is not :class:`~astropy.table.QTable`
 
     Notes

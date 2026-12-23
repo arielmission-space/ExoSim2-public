@@ -17,7 +17,7 @@ class LoadPixelsNonLinearityMapNumpy(LoadPixelsNonLinearityMap):
 
     Raises
     ------
-    KeyError:
+    KeyError
         if the output do not have the `map` key
 
     """

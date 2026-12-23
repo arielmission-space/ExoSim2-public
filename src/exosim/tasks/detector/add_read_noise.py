@@ -68,7 +68,7 @@ class AddNormalReadNoise(Task):
         Standard deviation of the read noise, in counts.
 
         The noise is drawn chunk by chunk in :meth:`execute`, with one call to
-        :attr:`~exosim.utils.RunConfig.random_generator` per chunk: a subclass
+        :attr:`~exosim.utils.run_config.RunConfigInit.random_generator` per chunk: a subclass
         changes where sigma comes from by redefining this method, and keeps the
         same random draws.
 

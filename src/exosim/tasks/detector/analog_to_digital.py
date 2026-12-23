@@ -22,9 +22,9 @@ class AnalogToDigital(Task):
     Finally, the user should specify the rounding method to use to cast the float into integers.
     The `ADC_round_method` keyword indicates which method the ADC should use to cast the float into integers. Three options are available:
 
-    - `floor` which uses :class:`numpy.floor`;
-    - `ceil` which uses :class:`numpy.ceil`;
-    - `round` which uses :class:`numpy.round`;
+    - `floor` which uses :func:`numpy.floor`;
+    - `ceil` which uses :func:`numpy.ceil`;
+    - `round` which uses :func:`numpy.round`;
 
     Default is `floor`.
 

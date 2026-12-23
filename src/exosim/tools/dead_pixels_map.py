@@ -19,7 +19,7 @@ class DeadPixelsMap(ExoSimTool):
 
     Raises
     ------
-    TypeError:
+    TypeError
         if the output is not a :class:`~astropy.table.Table` class
 
     Examples
